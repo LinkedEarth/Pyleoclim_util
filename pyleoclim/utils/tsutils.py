@@ -616,7 +616,7 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
         import pyleoclim as pyleo
 
         x = np.array([1,2,3,5,8,12,20])
-        y = np.ones(len(t))
+        y = np.ones(len(x))
         xb,yb = pyleo.utils.tsutils.bin(x,y,bin_edges=[1,4,8,12,16,20])
         xb
 
@@ -626,7 +626,7 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
     .. jupyter-execute::
 
         x = np.array([1,2,3,5,8,12,20])
-        y = np.ones(len(t))
+        y = np.ones(len(x))
         xb,yb = pyleo.utils.tsutils.bin(x,y,time_axis=[1,4,8,12,16,20])
         xb
     
@@ -635,7 +635,7 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
     .. jupyter-execute::
 
         x = np.array([1,2,3,5,8,12,20])
-        y = np.ones(len(t))
+        y = np.ones(len(x))
         xb,yb = pyleo.utils.tsutils.bin(x,y,bin_size=2)
         xb
     
@@ -644,7 +644,7 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
     .. jupyter-execute::
 
         x = np.array([1,2,3,5,8,12,20])
-        y = np.ones(len(t))
+        y = np.ones(len(x))
         xb,yb = pyleo.utils.tsutils.bin(x,y,step_style='max')
         xb
 
@@ -653,7 +653,7 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
     .. jupyter-execute::
 
         x = np.array([1,2,3,5,8,12,20])
-        y = np.ones(len(t))
+        y = np.ones(len(x))
         xb,yb = pyleo.utils.tsutils.bin(x,y)
         xb
 
