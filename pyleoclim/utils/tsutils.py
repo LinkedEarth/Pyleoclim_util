@@ -671,6 +671,7 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
     if bin_edges is not None:
         if start is not None or stop is not None or bin_size is not None or step_style is not None or time_axis is not None:
             warnings.warn('Bins have been passed with other bin relevant arguments {start,stop,bin_size,step_style,time_axis}. Bin_edges take priority and will be used.',stacklevel=2)
+        bin_edges = np.asarray(bin_edges, dtype=float)
         time_axis = (bin_edges[1:] + bin_edges[:-1])/2
     # A bit of wonk is required to get the proper bin edges from the time axis
     elif time_axis is not None:
