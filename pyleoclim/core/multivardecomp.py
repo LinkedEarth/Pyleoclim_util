@@ -73,9 +73,10 @@ class MultivariateDecomp:
         savefig_settings : dict
         
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         title_kwargs : dict, optional
         
@@ -93,14 +94,22 @@ class MultivariateDecomp:
         uq : str, optional
         
             Method used for uncertainty quantification of the eigenvalues.
-            'N82' uses the North et al "rule of thumb" [1] with effective sample size
-            computed as in [2].
+            'N82' uses the North et al "rule of thumb" [1]_ with effective sample size
+            computed as in [2]_.
             'MC' uses Monte-Carlo simulations (e.g. MC-EOF). Returns an error if no ensemble is found.
 
         clr_eig : str, optional
         
             color to be used for plotting eigenvalues
             
+        Returns
+        -------
+        fig : matplotlib.figure.Figure
+            The figure. Only returned if ``ax`` is None.
+
+        ax : matplotlib.axes.Axes
+            The axis with the eigenvalue spectrum. If ``ax`` was provided, only ``ax`` is returned.
+
         See also
         --------
 
@@ -109,9 +118,20 @@ class MultivariateDecomp:
         References
         ----------
         
-        [1]_ North, G. R., T. L. Bell, R. F. Cahalan, and F. J. Moeng (1982), Sampling errors in the estimation of empirical orthogonal functions, Mon. Weather Rev., 110, 699–706.
+        .. [1] North, G. R., T. L. Bell, R. F. Cahalan, and F. J. Moeng (1982), Sampling errors in the estimation of empirical orthogonal functions, Mon. Weather Rev., 110, 699–706.
         
-        [2]_ Hannachi, A., I. T. Jolliffe, and D. B. Stephenson (2007), Empirical orthogonal functions and related techniques in atmospheric science: A review, International Journal of Climatology, 27(9), 1119–1152, doi:10.1002/joc.1499.
+        .. [2] Hannachi, A., I. T. Jolliffe, and D. B. Stephenson (2007), Empirical orthogonal functions and related techniques in atmospheric science: A review, International Journal of Climatology, 27(9), 1119–1152, doi:10.1002/joc.1499.
+
+        Examples
+        --------
+
+        PCA of three ENSO-related series, then the eigenvalue spectrum with North et al. (1982) uncertainties:
+
+        .. jupyter-execute::
+
+            ms = pyleo.MultipleSeries([pyleo.utils.load_dataset(name) for name in ['SOI', 'NINO3', 'AIR']], label='ENSO indices')
+            pca = ms.common_time().standardize().pca()
+            fig, ax = pca.screeplot()
 
         '''
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()
@@ -173,17 +193,19 @@ class MultivariateDecomp:
             t_args.update(title_kwargs)
             ax.set_title(title, **t_args)
 
-        if 'path' in savefig_settings:
-            plotting.savefig(fig, settings=savefig_settings)
-
-        return fig, ax
+        if 'fig' in locals():
+            if 'path' in savefig_settings:
+                plotting.savefig(fig, settings=savefig_settings)
+            return fig, ax
+        else:
+            return ax
 
     def modeplot(self, index=0, figsize=[8, 8], fig=None, savefig_settings=None,gs=None,
                  title=None, title_kwargs=None, spec_method='mtm', cmap=None,
                  hue='EOF', marker=None, size=None, scatter_kwargs=None,
                  flip = False, map_kwargs=None, gridspec_kwargs=None):
 
-        '''Dashboard visualizing the properties of a given mode.
+        r'''Dashboard visualizing the properties of a given mode.
         
         Includes: The temporal coefficient (PC or similar), its spectrum, and the loadings (EOF or similar), possibly geolocated. 
         If the object does not have geolocation information, a spaghetti plot of the standardized series is displayed.
@@ -201,9 +223,10 @@ class MultivariateDecomp:
 
         savefig_settings : dict
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         title : str, optional
             text for figure title
@@ -244,7 +267,7 @@ class MultivariateDecomp:
             - gridspec_kwargs: dict; Optional values for adjusting the arrangement of the colorbar, map and legend in the map subplot
             - legend: bool; Whether to draw a legend on the figure. Default is True
             - colorbar: bool; Whether to draw a colorbar on the figure if the data associated with hue are numeric. Default is True
-            - color_scale_type : str; Setting to "discrete" will force a discrete color scale with a default bin number of max(11, n) where n=number of unique values$^{\frac{1}{2}}$. Default is None
+            - color_scale_type : str; Setting to "discrete" will force a discrete color scale with a default number of bins equal to :math:`\max(10, \lceil \sqrt{N} \rceil)`, where :math:`N` is the number of unique values. Default is None
             - scalar_mappable: matplotlib.cm.ScalarMappable; can be used to pass a matplotlib scalar mappable. See pyleoclim.utils.plotting.make_scalar_mappable for documentation on using the Pyleoclim utility, or the `Matplotlib tutorial on customizing colorbars <https://matplotlib.org/stable/users/explain/colors/colorbar_only.html>`_.
 
         scatter_kwargs : dict, optional
@@ -285,6 +308,16 @@ class MultivariateDecomp:
 
         pyleoclim.utils.plotting.make_scalar_mappable : Custom scalar mappable
 
+        Examples
+        --------
+
+        Plot the first mode of the PCA of three ENSO-related series: its principal component, its spectrum and its loadings:
+
+        .. jupyter-execute::
+
+            ms = pyleo.MultipleSeries([pyleo.utils.load_dataset(name) for name in ['SOI', 'NINO3', 'AIR']], label='ENSO indices')
+            pca = ms.common_time().standardize().pca()
+            fig, axs = pca.modeplot(index=0)
 
         '''
         from ..core.multiplegeoseries import MultipleGeoSeries

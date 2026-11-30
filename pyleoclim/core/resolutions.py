@@ -167,9 +167,10 @@ class Resolution:
 
         savefig_settings : dict
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         ax : matplotlib.axis, optional
             the axis object from matplotlib
@@ -203,7 +204,7 @@ class Resolution:
 
             ts = pyleo.utils.load_dataset('EDC-dD')
             resolution = ts.resolution()
-            resolution.plot()
+            fig, ax = resolution.plot()
 
         '''
 
@@ -275,7 +276,7 @@ class Resolution:
 
             - "path" must be specified; it can be an existing or new path,
                 with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         ax : matplotlib.axis, optional
 
@@ -300,6 +301,14 @@ class Resolution:
             ``'stat'`` (``'count'``, ``'frequency'``, ``'probability'``, ``'density'``),
             and ``'color'``.  The default is None.
 
+        Returns
+        -------
+        fig : matplotlib.figure.Figure
+            The figure. Only returned if ``ax`` is None.
+
+        ax : matplotlib.axes.Axes
+            The axis with the distribution of resolution. If ``ax`` was provided, only ``ax`` is returned.
+
         See also
         --------
 
@@ -312,13 +321,13 @@ class Resolution:
 
             ts = pyleo.utils.load_dataset('EDC-dD')
             res = ts.resolution()
-            res.histplot()
+            fig, ax = res.histplot()
 
         To set the number of bins explicitly, pass ``bins`` via ``plot_kwargs``:
 
         .. jupyter-execute::
 
-            res.histplot(plot_kwargs={'bins': 20})
+            fig, ax = res.histplot(plot_kwargs={'bins': 20})
 
         '''
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()
@@ -377,7 +386,7 @@ class Resolution:
 
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
             The default is None.
 
@@ -399,7 +408,7 @@ class Resolution:
 
             ts = pyleo.utils.load_dataset('EDC-dD')
             resolution = ts.resolution()
-            resolution.dashboard()
+            fig, axs = resolution.dashboard()
 
         '''
 
@@ -550,9 +559,10 @@ class MultipleResolution:
         savefig_settings : dictionary, optional
         
             the dictionary of arguments for pyleo.utils.plotting.savefig(); some notes below:
-            - "path" must be specified; it can be any existing or non-existing path,
+
+            - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"} The default is None.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         Returns
         -------
@@ -573,7 +583,7 @@ class MultipleResolution:
             edc = pyleo.utils.load_dataset('EDC-dD')
             ms = edc & co2ts # create MS object
             ms_resolution = ms.resolution(statistic=None)
-            ms_resolution.summary_plot()
+            fig, ax = ms_resolution.summary_plot()
 
         """
         

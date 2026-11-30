@@ -31,6 +31,7 @@ def pick_proj(lat, lon, crit_dist=5000):
     '''
     Pick projection based on the degree of clustering of coordinates.
     At the moment, returns only one of two options:
+
         - 'Robinson' for R > crit_dist
         - 'Orthographic' for R <= crit_dist
 
@@ -336,7 +337,7 @@ def map(lat, lon, criteria, marker=None, color=None,
         If True, uses a shaded relief background (only one available in Cartopy)
 
     borders : bool
-        Draws the countries border. Defaults is off (False).
+        Draws the countries border. Default is off (False).
 
     rivers : bool
         Draws major rivers. Default is off (False).
@@ -568,7 +569,7 @@ def scatter_map(geos, hue='archiveType', size=None, marker='archiveType', edgeco
                 figsize=None, scatter_kwargs=None, gridspec_kwargs=None, extent='global', edgecolor_var=None,
                 lgd_kwargs=None, legend=True, colorbar=True, cmap=None, color_scale_type=None,
                 fig=None, gs_slot=None, **kwargs):
-    '''
+    r'''
 
 
     Parameters
@@ -618,7 +619,7 @@ def scatter_map(geos, hue='archiveType', size=None, marker='archiveType', edgeco
 
     borders : bool, optional
         Draws the countries border.
-        Defaults is off (False).
+        Default is off (False).
 
     rivers : bool, optional
         Draws major rivers.
@@ -644,7 +645,7 @@ def scatter_map(geos, hue='archiveType', size=None, marker='archiveType', edgeco
         Default is True.
 
     color_scale_type : str, optional
-        Setting to "discrete" will force a discrete color scale with a default bin number of max(11, n) where n=number of unique values$^{\frac{1}{2}}$
+        Setting to "discrete" will force a discrete color scale with a default number of bins equal to :math:`\max(10, \lceil \sqrt{N} \rceil)`, where :math:`N` is the number of unique values.
         Default is None
 
     lgd_kwargs : dict, optional
@@ -662,7 +663,7 @@ def scatter_map(geos, hue='archiveType', size=None, marker='archiveType', edgeco
         The default is 'global'.
 
     cmap : string or list, optional
-        Matplotlib supported colormap id or list of colors for creating a colormap. See `choosing a matplotlib colormap <https://matplotlib.org/3.5.0/tutorials/colors/colormaps.html>`_.
+        Matplotlib supported colormap id or list of colors for creating a colormap. See `choosing a matplotlib colormap <https://matplotlib.org/3.5.0/tutorials/colors/colormaps.html>`__.
         The default is None.
 
     fig : matplotlib.pyplot.figure, optional
@@ -1463,7 +1464,7 @@ def centroid_coords(lat, lon, true_centroid=False):
     See also
     --------
 
-    https://shapely.readthedocs.io/en/stable/reference/shapely.Polygon.html#shapely.Polygon
+    shapely.Polygon : `Shapely documentation <https://shapely.readthedocs.io/en/stable/reference/shapely.Polygon.html#shapely.Polygon>`__
 
 
     '''

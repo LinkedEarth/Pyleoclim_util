@@ -123,7 +123,7 @@ class GeoSeries(Series):
 
          ts = pyleo.utils.datasets.load_dataset('EDC-dD')
          ts_interp = ts.convert_time_unit('kyr BP').interp(step=.5) # interpolate for a faster result
-         fig, ax = ts_interp.dashboard()
+         fig, axs = ts_interp.dashboard()
 
 
     '''
@@ -258,7 +258,7 @@ class GeoSeries(Series):
 
     @classmethod
     def from_json(cls, path):
-        ''' Creates a pyleoclim.Series from a JSON file
+        ''' Creates a pyleoclim.GeoSeries from a JSON file
 
         The keys in the JSON file must correspond to the parameter associated with a GeoSeries object
 
@@ -271,6 +271,19 @@ class GeoSeries(Series):
         -------
         ts : pyleoclim.core.series.Series
             A Pyleoclim Series object.
+
+        Examples
+        --------
+
+        Write the EPICA Dome C deuterium record to a JSON file, then read it back:
+
+        .. jupyter-execute::
+
+            edc = pyleo.utils.load_dataset('EDC-dD')
+            edc.to_json('edc.json')
+            edc_json = pyleo.GeoSeries.from_json('edc.json')
+            print(edc_json.lat, edc_json.lon)
+            edc_json.equals(edc)
 
         '''
 
@@ -317,22 +330,22 @@ class GeoSeries(Series):
         borders : bool or dict, optional
             Draws the countries border.
             If a dictionary of formatting arguments is supplied (e.g. linewidth, alpha), will draw according to specifications.
-            Defaults is off (False).
+            Default is off (False).
 
         coastline : bool or dict, optional
             Draws the coastline.
             If a dictionary of formatting arguments is supplied (e.g. linewidth, alpha), will draw according to specifications.
-            Defaults is on (True).
+            Default is on (True).
 
         land : bool or dict, optional
             Colors land masses.
             If a dictionary of formatting arguments is supplied (e.g. color, alpha), will draw according to specifications.
-            Default is off (True). Overriden if background=True.
+            Default is on (True). Drawn semi-transparently over the relief if background=True.
 
         ocean : bool or dict, optional
             Colors oceans.
             If a dictionary of formatting arguments is supplied (e.g. color, alpha), will draw according to specifications.
-            Default is on (True). Overriden if background=True.
+            Default is on (True). Drawn semi-transparently over the relief if background=True.
 
         rivers : bool or dict, optional
             Draws major rivers.
@@ -380,7 +393,7 @@ class GeoSeries(Series):
             Parameters for the scatter plot. The default is None.
         
         cmap : string or list, optional
-            Matplotlib supported colormap id or list of colors for creating a colormap. See `choosing a matplotlib colormap <https://matplotlib.org/3.5.0/tutorials/colors/colormaps.html>`_.
+            Matplotlib supported colormap id or list of colors for creating a colormap. See `choosing a matplotlib colormap <https://matplotlib.org/3.5.0/tutorials/colors/colormaps.html>`__.
             The default is None.
         
         colorbar : bool, optional
@@ -399,13 +412,18 @@ class GeoSeries(Series):
 
         savefig_settings : dict, optional
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
             - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         Returns
         -------
-        res : fig,ax_d
+        fig : matplotlib.figure.Figure
+            The figure.
+
+        ax_d : dict
+            Dictionary of matplotlib.axes.Axes, with keys ``'map'`` and, if a legend is drawn, ``'leg'``.
 
         See also
         --------
@@ -418,20 +436,20 @@ class GeoSeries(Series):
         .. jupyter-execute::
 
             ts = pyleo.utils.datasets.load_dataset('EDC-dD')
-            fig, ax = ts.map()
+            fig, axs = ts.map()
             
         By default, the figure has no title. For a title built from the available labels:
             
         .. jupyter-execute::
             
-           fig, ax = ts.map(title=True) 
+           fig, axs = ts.map(title=True) 
            
         For a custom title, and custom projection:
             
         .. jupyter-execute::
             
-           fig, ax = ts.map(title='Insert title here', projection='RotatedPole',
-                            proj_default={'pole_longitude':0.0, 'pole_latitude':-90.0, 'central_rotated_longitude':45.0}) 
+           fig, axs = ts.map(title='Insert title here', projection='RotatedPole',
+                             proj_default={'pole_longitude':0.0, 'pole_latitude':-90.0, 'central_rotated_longitude':45.0}) 
 
 
         '''
@@ -517,6 +535,7 @@ class GeoSeries(Series):
 
         savefig_settings : dict, optional
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
             - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
@@ -527,7 +546,11 @@ class GeoSeries(Series):
 
         Returns
         -------
-        res : fig,ax_d
+        fig : matplotlib.figure.Figure
+            The figure.
+
+        ax_d : dict
+            Dictionary of matplotlib.axes.Axes, with keys ``'map'`` and, if a legend is drawn, ``'leg'``.
 
         See also
         --------
@@ -556,19 +579,19 @@ class GeoSeries(Series):
 
             mgs = pyleo.MultipleGeoSeries(series_list=ts_list,time_unit='years AD',label='Euro2k') 
             gs = ts_list[6] # extract one record as the target one
-            gs.map_neighbors(mgs, radius=4000)
+            fig, axs = gs.map_neighbors(mgs, radius=4000)
             
         By default, the figure has no title. For a title built from the available labels:
             
         .. jupyter-execute::
             
-           gs.map_neighbors(mgs, radius=4000, title=True) 
+           fig, axs = gs.map_neighbors(mgs, radius=4000, title=True) 
            
         For a custom title:
             
         .. jupyter-execute::
             
-           gs.map_neighbors(mgs, radius=4000, title='Insert title here') 
+           fig, axs = gs.map_neighbors(mgs, radius=4000, title='Insert title here') 
               
         '''
         from ..core.multiplegeoseries import MultipleGeoSeries
@@ -706,13 +729,15 @@ class GeoSeries(Series):
 
         gridspec_kwargs : dict, optional
             Optional dictionary for configuring dashboard layout using gridspec
-            For information about Gridspec configuration, refer to `Matplotlib documentation <https://matplotlib.org/3.5.0/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec>_. The default is None.
+            For information about Gridspec configuration, refer to `Matplotlib documentation <https://matplotlib.org/3.5.0/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec>`_. The default is None.
 
         savefig_settings : dict, optional
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
+
             The default is None.
 
         Returns
@@ -742,7 +767,7 @@ class GeoSeries(Series):
 
         pyleoclim.core.psds.PSD.plot : plot power spectrum
 
-        pyleoclim.core.psds.MulitplePSD.plot : plot envelope of power spectrum
+        pyleoclim.core.psds.MultiplePSD.plot : plot envelope of power spectrum
 
         pyleoclim.core.geoseries.GeoSeries.map : map location of dataset
 
@@ -755,7 +780,7 @@ class GeoSeries(Series):
 
             ts = pyleo.utils.datasets.load_dataset('EDC-dD')
             ts_interp = ts.convert_time_unit('kyr BP').interp(step=.5) # interpolate for a faster result
-            fig, ax = ts_interp.dashboard()
+            fig, axs = ts_interp.dashboard()
 
 
         '''
@@ -891,9 +916,9 @@ class GeoSeries(Series):
 
         Returns
         -------
-        res : MultiplegGeoSeries or GeoSeries
-            If gaps were detected, returns the segments in a MultipleGeoSeries object,
-            else, returns the original timeseries.
+        res : MultipleGeoSeries or GeoSeries
+            If gaps were detected, the segments in a MultipleGeoSeries object;
+            otherwise, the original GeoSeries.
 
         Examples
         --------
@@ -904,7 +929,7 @@ class GeoSeries(Series):
             gs = pyleo.utils.datasets.load_dataset('EDC-dD')
             gs.value[4000:5000] = np.nan # cut a large gap in the middle
             mgs = gs.segment()
-            mgs.plot()
+            fig, ax = mgs.plot()
 
         """
         from ..core.multiplegeoseries import MultipleGeoSeries
@@ -1014,6 +1039,27 @@ class GeoSeriesResampler:
     then they will get back a pyleoclim.GeoSeries, and `GeoSeriesResampler`
     will only be used in an intermediate step. Think of it as an
     implementation detail.
+
+    Parameters
+    ----------
+    rule : str
+        pandas offset alias (e.g. ``'1000YS'``), as built by :meth:`pyleoclim.core.geoseries.GeoSeries.resample` from the user's rule.
+
+    series : pandas.Series
+        The GeoSeries, converted with ``to_pandas()``.
+
+    metadata : dict
+        Metadata of the original GeoSeries, used to rebuild it after resampling.
+
+    keep_log : bool
+        If True, adds the resampling step to the log of the returned GeoSeries.
+
+    kwargs : dict
+        Additional arguments passed to ``pandas.Series.resample``.
+
+    See also
+    --------
+    pyleoclim.core.geoseries.GeoSeries.resample : the public method, with examples
     """
     def __init__(self, rule, series, metadata, keep_log, kwargs):
         self.rule = rule

@@ -58,7 +58,7 @@ class MultipleGeoSeries(MultipleSeries):
                                            label=row['dataSetName']+'_'+row['paleoData_variableName'])) 
     
         Euro2k = pyleo.MultipleGeoSeries(ts_list, label='Euro2k',time_unit='years AD')  
-        Euro2k.map()
+        fig, axs = Euro2k.map()
 
     '''
 
@@ -78,7 +78,7 @@ class MultipleGeoSeries(MultipleSeries):
             background=True, borders=False, coastline=True,rivers=False, lakes=False, land=True,ocean=True,
             figsize=None, fig=None, scatter_kwargs=None, gridspec_kwargs=None, legend=True, gridspec_slot=None,
             lgd_kwargs=None, savefig_settings=None, **kwargs):
-        '''Mapping of the collection of GeoSeries objects.
+        r'''Mapping of the collection of GeoSeries objects.
         
 
         Parameters
@@ -127,22 +127,22 @@ class MultipleGeoSeries(MultipleSeries):
         borders : bool or dict, optional
             Draws the countries border.
             If a dictionary of formatting arguments is supplied (e.g. linewidth, alpha), will draw according to specifications.
-            Defaults is off (False).
+            Default is off (False).
 
         coastline : bool or dict, optional
             Draws the coastline.
             If a dictionary of formatting arguments is supplied (e.g. linewidth, alpha), will draw according to specifications.
-            Defaults is on (True).
+            Default is on (True).
 
         land : bool or dict, optional
             Colors land masses.
             If a dictionary of formatting arguments is supplied (e.g. color, alpha), will draw according to specifications.
-            Default is off (True). Overriden if background=True.
+            Default is on (True). Drawn semi-transparently over the relief if background=True.
 
         ocean : bool or dict, optional
             Colors oceans.
             If a dictionary of formatting arguments is supplied (e.g. color, alpha), will draw according to specifications.
-            Default is on (True). Overriden if background=True.
+            Default is on (True). Drawn semi-transparently over the relief if background=True.
 
         rivers : bool or dict, optional
             Draws major rivers.
@@ -170,7 +170,7 @@ class MultipleGeoSeries(MultipleSeries):
             Default is True.
 
         color_scale_type : str, optional
-            Setting to "discrete" will force a discrete color scale with a default bin number of max(11, n) where n=number of unique values$^{\frac{1}{2}}$
+            Setting to "discrete" will force a discrete color scale with a default number of bins equal to :math:`\max(10, \lceil \sqrt{N} \rceil)`, where :math:`N` is the number of unique values.
             Default is None
 
         lgd_kwargs : dict, optional
@@ -181,7 +181,7 @@ class MultipleGeoSeries(MultipleSeries):
 
              - "path" must be specified; it can be an existing or new path,
                with or without a suffix; if the suffix is not given in "path", it will follow "format"
-             - "format" can be one of {"pdf", "eps", "png", "ps"}
+             - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         extent : TYPE, optional
             DESCRIPTION.
@@ -198,7 +198,7 @@ class MultipleGeoSeries(MultipleSeries):
 
             When ``None`` (default), pyleoclim selects ``'vlag'`` for data that span zero
             and ``'viridis'`` otherwise.
-            See `choosing a matplotlib colormap <https://matplotlib.org/stable/gallery/color/colormap_reference.html>`_.
+            See `choosing a matplotlib colormap <https://matplotlib.org/stable/gallery/color/colormap_reference.html>`__.
 
         fig : matplotlib.pyplot.figure, optional
             See matplotlib.pyplot.figure <https://matplotlib.org/3.5.0/api/_as_gen/matplotlib.pyplot.figure.html#matplotlib-pyplot-figure>_.
@@ -210,7 +210,7 @@ class MultipleGeoSeries(MultipleSeries):
 
         gridspec_kwargs : dict, optional
             Function assumes the possibility of a colorbar, map, and legend. A list of floats associated with the keyword `width_ratios` will assume the first (index=0) is the relative width of the colorbar, the second to last (index = -2) is the relative width of the map, and the last (index = -1) is the relative width of the area for the legend.
-            For information about Gridspec configuration, refer to `Matplotlib documentation <https://matplotlib.org/3.5.0/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec>_. The default is None.
+            For information about Gridspec configuration, refer to `Matplotlib documentation <https://matplotlib.org/3.5.0/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec>`_. The default is None.
 
         kwargs: dict, optional
             - ``'missing_val_hue'``, ``'missing_val_marker'``, ``'missing_val_label'`` — change
@@ -262,14 +262,14 @@ class MultipleGeoSeries(MultipleSeries):
                                                label=row['dataSetName']+'_'+row['paleoData_variableName'])) 
         
             Euro2k = pyleo.MultipleGeoSeries(ts_list, label='Euro2k',time_unit='years AD')  
-            Euro2k.map() 
+            fig, axs = Euro2k.map() 
          
         By default, a projection is picked based on the degree of geographic clustering of the sites. To focus on Europe and use a more local projection, do:   
             
         .. jupyter-execute::     
             
             eur_coord = {'central_latitude':45, 'central_longitude':20}
-            Euro2k.map(projection='Orthographic',proj_default=eur_coord) 
+            fig, axs = Euro2k.map(projection='Orthographic',proj_default=eur_coord) 
         
         Symbol size is controlled via the ``'s'`` key of ``scatter_kwargs``.  Note that ``s``
         is inherited from `matplotlib.pyplot.scatter` and represents the marker **area** in
@@ -278,35 +278,35 @@ class MultipleGeoSeries(MultipleSeries):
 
         .. jupyter-execute::
 
-            Euro2k.map(projection='Orthographic', proj_default=eur_coord,
-                       scatter_kwargs={'s': 400})
+            fig, axs = Euro2k.map(projection='Orthographic', proj_default=eur_coord,
+                                  scatter_kwargs={'s': 400})
 
         By default, the shape and colors of symbols denote proxy archives; however, one can use either graphical device to convey other information. For instance, if elevation is available, it may be displayed by size, like so: 
         
         .. jupyter-execute::
             
-            Euro2k.map(projection='Orthographic', size='elevation', proj_default=eur_coord) 
+            fig, axs = Euro2k.map(projection='Orthographic', size='elevation', proj_default=eur_coord) 
             
         Same with observationType:
             
         .. jupyter-execute::
             
-            Euro2k.map(projection='Orthographic', hue = 'observationType', proj_default=eur_coord) 
+            fig, axs = Euro2k.map(projection='Orthographic', hue = 'observationType', proj_default=eur_coord) 
         
         All three sources of information may be combined, but the figure height will need to be enlarged manually to fit the legend:
 
         .. jupyter-execute::
 
-            Euro2k.map(projection='Orthographic',hue='observationType',
-                       size='elevation', proj_default=eur_coord, figsize=[18, 8])
+            fig, axs = Euro2k.map(projection='Orthographic',hue='observationType',
+                                  size='elevation', proj_default=eur_coord, figsize=[18, 8])
 
         When ``hue`` is a numeric variable, ``cmap`` selects the colormap.  Here elevation
         is mapped to color using the ``'terrain'`` colormap:
 
         .. jupyter-execute::
 
-            Euro2k.map(projection='Orthographic', hue='elevation', cmap='terrain',
-                       proj_default=eur_coord)
+            fig, axs = Euro2k.map(projection='Orthographic', hue='elevation', cmap='terrain',
+                                  proj_default=eur_coord)
 
         To control the color range (``vmin`` / ``vmax``), pass a
         `~matplotlib.cm.ScalarMappable` via the ``scalar_mappable`` keyword argument.
@@ -319,16 +319,16 @@ class MultipleGeoSeries(MultipleSeries):
                 norm=mpl.colors.Normalize(vmin=0, vmax=2000),
                 cmap=mpl.colormaps['terrain']
             )
-            Euro2k.map(projection='Orthographic', hue='elevation',
-                       proj_default=eur_coord, scalar_mappable=sm)
+            fig, axs = Euro2k.map(projection='Orthographic', hue='elevation',
+                                  proj_default=eur_coord, scalar_mappable=sm)
 
         For diverging colormaps, shift the neutral centre with ``norm_kwargs``
         (e.g. centred at 500 m):
 
         .. jupyter-execute::
 
-            Euro2k.map(projection='Orthographic', hue='elevation', cmap='RdBu_r',
-                       proj_default=eur_coord, norm_kwargs={'vcenter': 500})
+            fig, axs = Euro2k.map(projection='Orthographic', hue='elevation', cmap='RdBu_r',
+                                  proj_default=eur_coord, norm_kwargs={'vcenter': 500})
 
         '''
 
@@ -383,9 +383,9 @@ class MultipleGeoSeries(MultipleSeries):
 
         Returns
         -------
-        res: MultivariateDecomp
-
-            Resulting pyleoclim.MultivariateDecomp object
+        pca_res : MultivariateDecomp
+            Object holding the eigenvalues, eigenvectors (EOFs), principal components (PCs),
+            fraction of variance explained, and effective sample size. See :class:`pyleoclim.core.multivardecomp.MultivariateDecomp`.
 
         See also
         --------
@@ -427,41 +427,41 @@ class MultipleGeoSeries(MultipleSeries):
             
         .. jupyter-execute::
             
-            res.screeplot() 
+            fig, ax = res.screeplot() 
             
         To plot the first mode, equivalent to `res.modeplot(index=0)`:
             
         .. jupyter-execute::
             
-            res.modeplot() 
+            fig, axs = res.modeplot() 
             
         To plot the second (note the zero-based indexing):
             
         .. jupyter-execute::    
             
-            res.modeplot(index=1)  
+            fig, axs = res.modeplot(index=1)  
             
         One can use map semantics to display the observation type as well:
             
         .. jupyter-execute::    
             
-            res.modeplot(index=1, marker='observationType', size='elevation')
+            fig, axs = res.modeplot(index=1, marker='observationType', size='elevation')
 
         There are many ways to configure the map component. As a simple example, specifying the projection:
 
         .. jupyter-execute::
 
-            res.modeplot(index=1, marker='observationType', size='elevation',
-                map_kwargs={'projection':'Robinson'})
+            fig, axs = res.modeplot(index=1, marker='observationType', size='elevation',
+                           map_kwargs={'projection':'Robinson'})
 
         Or dive into the nuances of gridspec and legend configurations:
 
         .. jupyter-execute::
 
-            res.modeplot(index=1, marker='observationType', size='elevation',
-                        map_kwargs={'projection':'Robinson',
-                                    'gridspec_kwargs': {'width_ratios': [.5, 1,14, 4], 'wspace':-.065},
-                                    'lgd_kwargs':{'bbox_to_anchor':[-.015,1]}})
+            fig, axs = res.modeplot(index=1, marker='observationType', size='elevation',
+                                   map_kwargs={'projection':'Robinson',
+                                               'gridspec_kwargs': {'width_ratios': [.5, 1,14, 4], 'wspace':-.065},
+                                               'lgd_kwargs':{'bbox_to_anchor':[-.015,1]}})
 
 
         One can also configure how hue information gets displayed:
@@ -469,14 +469,14 @@ class MultipleGeoSeries(MultipleSeries):
         .. jupyter-execute::
 
             # Dashboard with hue as a legend category
-            res.modeplot(index=1, size='elevation', map_kwargs= dict(colorbar=False))
+            fig, axs = res.modeplot(index=1, size='elevation', map_kwargs= dict(colorbar=False))
 
             # Dashboard with discrete colorbar
-            res.modeplot(index=1, size='elevation', map_kwargs= dict(color_scale_type='discrete'))
+            fig, axs = res.modeplot(index=1, size='elevation', map_kwargs= dict(color_scale_type='discrete'))
 
             # Dashboard with custom scalar mappable
             sm = pyleo.utils.mapping.make_scalar_mappable(cmap='vlag', hue_vect=res.eigvecs[:, 1], n=21,norm_kwargs={'vcenter': -.5})
-            res.modeplot(index=1, size='elevation', map_kwargs= dict(scalar_mappable=sm))
+            fig, axs = res.modeplot(index=1, size='elevation', map_kwargs= dict(scalar_mappable=sm))
 
 
         and customize the marker variable:
@@ -484,10 +484,10 @@ class MultipleGeoSeries(MultipleSeries):
         .. jupyter-execute::
 
             # Dashboard with marker set to archiveType
-            res.modeplot(index=1, marker='archiveType', size='elevation', map_kwargs= dict(colorbar=True))
+            fig, axs = res.modeplot(index=1, marker='archiveType', size='elevation', map_kwargs= dict(colorbar=True))
 
             # Dashboard with marker set to archiveType
-            res.modeplot(index=1, marker='observationType', size='elevation', map_kwargs= dict(colorbar=True))
+            fig, axs = res.modeplot(index=1, marker='observationType', size='elevation', map_kwargs= dict(colorbar=True))
 
 
         '''
@@ -571,13 +571,15 @@ class MultipleGeoSeries(MultipleSeries):
             
         time_unit : str
         
-            the target time unit, possible input:
+            the target time unit, possible input::
+
             {
                 'year', 'years', 'yr', 'yrs',
                 'y BP', 'yr BP', 'yrs BP', 'year BP', 'years BP',
                 'ky BP', 'kyr BP', 'kyrs BP', 'ka BP', 'ka',
                 'my BP', 'myr BP', 'myrs BP', 'ma BP', 'ma',
             }
+
             default is None, in which case the code picks the most common time unit in the collection.
             If no unambiguous winner can be found, the unit of the first series in the collection is used. 
             
@@ -613,9 +615,10 @@ class MultipleGeoSeries(MultipleSeries):
         savefig_settings : dictionary, optional
         
             the dictionary of arguments for plt.savefig(); some notes below:
-            - "path" must be specified; it can be any existing or non-existing path,
+
+            - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"} The default is None.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
             
         ax : matplotlib.ax, optional
         
@@ -668,7 +671,7 @@ class MultipleGeoSeries(MultipleSeries):
                                             label=row['dataSetName']+'_'+row['paleoData_variableName'])) 
 
             ms = pyleo.MultipleGeoSeries(ts_list, time_unit='years AD')  
-            ms.time_geo_plot()
+            fig, ax = ms.time_geo_plot()
 
         '''
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()

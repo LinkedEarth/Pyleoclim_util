@@ -12,6 +12,7 @@ from matplotlib import pyplot as plt, transforms as transforms
 from matplotlib.ticker import MaxNLocator
 from tabulate import tabulate
 from copy import deepcopy
+from ..utils import display
 
 from ..utils import plotting
 
@@ -99,25 +100,32 @@ class CorrEns:
         '''
         return deepcopy(self)
 
-    def __str__(self):
-        '''
-        Prints out the correlation results
-        '''
-
+    def _table(self):
         pi_list = []
         for pi in self.p:
             pi_list.append(pval_format(pi, threshold=self.p_fmt_td, style=self.p_fmt_style))
 
-        table = {
+        return {
             'correlation': self.r,
             'p-value': pi_list,
             f'signif. w/o FDR (α: {self.alpha})': self.signif,
             f'signif. w/ FDR (α: {self.alpha})': self.signif_fdr,
         }
 
-        msg = print(tabulate(table, headers='keys'))
+    def __str__(self):
+        '''
+        Returns the correlation results as a table (only the first and last rows of a large ensemble)
+        '''
+        return display.text_table(self._table()) + f'\nEnsemble size: {len(self.r)}'
 
-        return f'Ensemble size: {len(self.r)}'
+    def __repr__(self):
+        return display.text_header(self, details=f'ensemble size: {len(self.r)}') + '\n' + display.text_table(self._table())
+
+    def _repr_html_(self):
+        ''' Rich display in Jupyter notebooks
+        '''
+        return (display.html_header(self, details=f'ensemble size: {len(self.r)}')
+                + display.html_table(self._table()))
 
     def plot(self, figsize=[4, 4], title=None, ax=None, savefig_settings=None, hist_kwargs=None,
              title_kwargs=None, xlim=None, alpha = 0.8, multiple = 'layer',
@@ -152,9 +160,10 @@ class CorrEns:
         savefig_settings : dict
         
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be any existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         hist_kwargs : dict
         
@@ -173,6 +182,14 @@ class CorrEns:
         
             x-axis limits. The default is None.
 
+        Returns
+        -------
+        fig : matplotlib.figure.Figure
+            The figure. Only returned if ``ax`` is None.
+
+        ax : matplotlib.axes.Axes
+            The axis with the histogram of correlations. If ``ax`` was provided, only ``ax`` is returned.
+
         See also
         --------
         
@@ -183,6 +200,24 @@ class CorrEns:
         seaborn.histplot: https://seaborn.pydata.org/generated/seaborn.histplot.html
         
         pyleoclim.utils.plotting.savefig : save figures in Pyleoclim
+
+        Examples
+        --------
+
+        Correlate a toy ensemble (SOI plus noise) with NINO3, then plot the distribution of correlations, color-coded by significance:
+
+        .. jupyter-execute::
+
+            soi = pyleo.utils.load_dataset('SOI').interp()
+            # a toy ensemble: SOI plus independent noise realizations
+            rng = np.random.default_rng(42)
+            ens = pyleo.EnsembleSeries([pyleo.Series(time=soi.time, value=soi.value + rng.normal(size=len(soi.value)),
+                                                     time_unit=soi.time_unit, verbose=False) for _ in range(20)])
+            nino3 = pyleo.utils.load_dataset('NINO3')
+            corr = ens.correlation(nino3, number=20, mute_pbar=True, seed=42,
+                                   common_time_kwargs={})
+            fig, ax = corr.plot()
+
         '''
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()
         hist_kwargs = {} if hist_kwargs is None else hist_kwargs.copy()

@@ -1,7 +1,7 @@
 
 # It is unclear why the documentation for these two modules does not build automatically using automodule. It therefore had to be built using autoclass
 
-from ..utils import plotting, tsutils
+from ..utils import plotting, tsutils, display
 from ..utils import wavelet as waveutils
 
 import matplotlib.pyplot as plt
@@ -171,15 +171,33 @@ class Scalogram:
         '''
         return deepcopy(self)
 
-    def __str__(self):
-        table = {
-            'Frequency': self.frequency,
-            'Time': self.time,
-            'Amplitude': self.amplitude,
+    def _summary(self):
+        ''' Short description of the scalogram: its axes and amplitude shape, not its values
+        '''
+        freq_unit = f'1/{self.scale_unit}' if self.scale_unit else None
+        fields = {
+            'method': self.wave_method,
+            'frequency': display.value_range(self.frequency, freq_unit),
+            (self.time_label or 'time'): display.value_range(self.time),
+            'amplitude': f'{np.shape(self.amplitude)[0]} (time) x {np.shape(self.amplitude)[1]} (frequency) array'
+                         if np.ndim(self.amplitude) == 2 else f'shape {np.shape(self.amplitude)}',
         }
+        if self.signif_qs is not None:
+            fields['significance'] = f'{self.signif_method}, quantiles {self.qs}'
+        return {key: val for key, val in fields.items() if val is not None}
 
-        msg = print(tabulate(table, headers='keys'))
-        return f'Dimension: {np.size(self.frequency)} x {np.size(self.time)}'
+    def __str__(self):
+        ''' Returns a summary of the scalogram (its axes and dimensions)
+        '''
+        return display.text_fields(self._summary())
+
+    def __repr__(self):
+        return display.text_header(self, self.label) + '\n' + str(self)
+
+    def _repr_html_(self):
+        ''' Rich display in Jupyter notebooks
+        '''
+        return display.html_header(self, self.label) + display.html_fields(self._summary())
 
     def plot(self, variable = 'amplitude', in_scale=True, xlabel=None, ylabel=None, title=None,
              ylim=None, xlim=None, yticks=None, figsize=[10, 8],
@@ -616,7 +634,23 @@ class MultipleScalogram:
         Returns
         -------
         scals : pyleoclim.core.scalograms.MultipleScalogram
-        
+
+        Examples
+        --------
+
+        Wavelet transforms of a toy ensemble (SOI plus noise), summarized by their 5%, 50% and 95% quantiles. Plot the median scalogram:
+
+        .. jupyter-execute::
+
+            soi = pyleo.utils.load_dataset('SOI').interp()
+            # a toy ensemble: SOI plus independent noise realizations
+            rng = np.random.default_rng(42)
+            ens = pyleo.EnsembleSeries([pyleo.Series(time=soi.time, value=soi.value + rng.normal(size=len(soi.value)),
+                                                     time_unit=soi.time_unit, verbose=False) for _ in range(20)])
+            scals = ens.wavelet(mute_pbar=True)
+            scal_qs = scals.quantiles()
+            fig, ax = scal_qs.scalogram_list[1].plot(title='Median scalogram')
+
         '''
         freq = np.copy(self.scalogram_list[0].frequency)
         scale = np.copy(self.scalogram_list[0].scale)

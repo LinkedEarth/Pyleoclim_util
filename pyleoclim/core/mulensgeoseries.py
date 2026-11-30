@@ -192,19 +192,22 @@ class MulEnsGeoSeries():
         savefig_settings : dictionary
         
             the dictionary of arguments for plt.savefig(); some notes below:
-            - "path" must be specified; it can be any existing or non-existing path,
+
+            - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"} The default is None.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
             
         time_unit : str
         
-            the target time unit, possible inputs:
+            the target time unit, possible inputs::
+
             {
                 'year', 'years', 'yr', 'yrs',
                 'y BP', 'yr BP', 'yrs BP', 'year BP', 'years BP',
                 'ky BP', 'kyr BP', 'kyrs BP', 'ka BP', 'ka',
                 'my BP', 'myr BP', 'myrs BP', 'ma BP', 'ma',
             }
+
             default is None, in which case the code picks the most common time unit in the collection.
             If no discernible winner can be found, the unit of the first series in the collection is used. 
             
@@ -334,7 +337,7 @@ class MulEnsGeoSeries():
                 ens_list.append(ts_ens)
 
             mul_ens = pyleo.MulEnsGeoSeries(ens_list)
-            mul_ens.stackplot()
+            fig, axs = mul_ens.stackplot()
 
         If you'd like to adjust the plot parameters, you can pass them via the `plot_kwargs` argument.
 
@@ -361,7 +364,7 @@ class MulEnsGeoSeries():
                 ens_list.append(ts_ens)
 
             mul_ens = pyleo.MulEnsGeoSeries(ens_list)
-            mul_ens.stackplot(plot_kwargs={'shade_alpha':0.5})
+            fig, axs = mul_ens.stackplot(plot_kwargs={'shade_alpha':0.5})
 
         If you'd like to plot traces instead, you can use the modify the `plot_style` argument
 
@@ -388,7 +391,7 @@ class MulEnsGeoSeries():
                 ens_list.append(ts_ens)
 
             mul_ens = pyleo.MulEnsGeoSeries(ens_list)
-            mul_ens.stackplot(plot_style='traces')
+            fig, axs = mul_ens.stackplot(plot_style='traces')
         '''
         # Create a figure with a specified size
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()

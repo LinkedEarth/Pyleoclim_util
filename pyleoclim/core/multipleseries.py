@@ -27,6 +27,8 @@ from ..core.resolutions import MultipleResolution
 from concurrent.futures import ProcessPoolExecutor #parallel processing library
 
 import warnings
+import html
+import collections
 import numpy as np
 from copy import deepcopy
 
@@ -140,7 +142,16 @@ class MultipleSeries:
             self.series_list = new_ts_list
             
     def __repr__(self):
-        return repr(self.to_pandas()) 
+        return repr(self.to_pandas(paleo_style=True))
+
+    def _repr_html_(self):
+        ''' Rich display in Jupyter notebooks: a short header above the data table
+        '''
+        header = f'<b>pyleoclim.{type(self).__name__}</b>'
+        if self.label is not None:
+            header += f': {html.escape(str(self.label))}'
+        header += f' ({len(self.series_list)} series)'
+        return f'<p>{header}</p>' + self.to_pandas(paleo_style=True)._repr_html_()
     
     def __len__(self):
         return self.series_list.__len__()
@@ -277,13 +288,19 @@ class MultipleSeries:
         ----------
         time_unit : str
         
-            the target time unit, possible input:
+            the target time unit, possible input::
+
             {
                 'year', 'years', 'yr', 'yrs',
                 'y BP', 'yr BP', 'yrs BP', 'year BP', 'years BP',
                 'ky BP', 'kyr BP', 'kyrs BP', 'ka BP', 'ka',
                 'my BP', 'myr BP', 'myrs BP', 'ma BP', 'ma',
             }
+
+        Returns
+        -------
+        new_ms : MultipleSeries
+            A new MultipleSeries object with all series converted to ``time_unit``.
 
         Examples
         --------
@@ -480,7 +497,7 @@ class MultipleSeries:
             nino = pyleo.utils.load_dataset('NINO3')
             ms = soi & nino
             ms.name = 'ENSO'
-            fig, ax = ms.flip().stackplot()
+            fig, axs = ms.flip().stackplot()
         
         
         Note that labels have been updated to reflect the flip
@@ -806,8 +823,8 @@ class MultipleSeries:
 
         statistic : str
             statistic being evaluated. Can use any of the SciPy-supported ones:
-                https://docs.scipy.org/doc/scipy/reference/stats.html#association-correlation-tests
-                Currently supported: ['pearsonr','spearmanr','pointbiserialr','kendalltau','weightedtau']
+            https://docs.scipy.org/doc/scipy/reference/stats.html#association-correlation-tests
+            Currently supported: ['pearsonr','spearmanr','pointbiserialr','kendalltau','weightedtau']
             Default: 'pearsonr'.
 
         method : str, {'ttest','built-in','ar1sim','phaseran','CN'}
@@ -1040,9 +1057,9 @@ class MultipleSeries:
 
         Returns
         -------
-        res: MultivariateDecomp
-
-            Resulting pyleoclim.MultivariateDecomp object
+        res : MultivariateDecomp
+            Object holding the eigenvalues, eigenvectors (EOFs), principal components (PCs),
+            fraction of variance explained, and effective sample size. See :class:`pyleoclim.core.multivardecomp.MultivariateDecomp`.
         
         See also
         --------
@@ -1051,7 +1068,7 @@ class MultipleSeries:
 
         pyleoclim.core.multivardecomp.MultivariateDecomp : The spatial decomposition object
         
-        pyleoclim.core.mulitpleseries.MulitpleSeries.common_time : align time axes
+        pyleoclim.core.multipleseries.MultipleSeries.common_time : align time axes
         
         Examples
         --------
@@ -1275,6 +1292,7 @@ class MultipleSeries:
         
             The method for detrending. The default is 'emd'.
             Options include:
+
                 * linear: the result of a linear least-squares fit to y is subtracted from y.
                 * constant: only the mean of data is subtrated.
                 * 'savitzky-golay', y is filtered using the Savitzky-Golay filters and the resulting filtered series is subtracted from y.
@@ -1295,6 +1313,18 @@ class MultipleSeries:
         pyleoclim.core.series.Series.detrend : Detrending for a single series
 
         pyleoclim.utils.tsutils.detrend : Detrending function
+
+        Examples
+        --------
+
+        Remove a linear trend from HadCRUT5 and NINO3:
+
+        .. jupyter-execute::
+
+            ms = pyleo.MultipleSeries([pyleo.utils.load_dataset('HadCRUT5'), pyleo.utils.load_dataset('NINO3')])
+            ms_dt = ms.detrend(method='linear')
+            fig, axs = ms_dt.stackplot()
+
         '''
         ms=self.copy()
         for idx,item in enumerate(ms.series_list):
@@ -1385,7 +1415,7 @@ class MultipleSeries:
             nino = pyleo.utils.load_dataset('NINO3')
             ms = air & nino
             ms_psd = ms.spectral(method='mtm')
-            ms_psd.plot()
+            fig, ax = ms_psd.plot()
                     
         '''
                 
@@ -1610,13 +1640,15 @@ class MultipleSeries:
             
         time_unit : str
         
-            the target time unit, possible input:
+            the target time unit, possible input::
+
             {
                 'year', 'years', 'yr', 'yrs',
                 'y BP', 'yr BP', 'yrs BP', 'year BP', 'years BP',
                 'ky BP', 'kyr BP', 'kyrs BP', 'ka BP', 'ka',
                 'my BP', 'myr BP', 'myrs BP', 'ma BP', 'ma',
             }
+
             default is None, in which case the code picks the most common time unit in the collection.
             If no unambiguous winner can be found, the unit of the first series in the collection is used. 
             
@@ -1635,9 +1667,10 @@ class MultipleSeries:
         savefig_settings : dictionary, optional
         
             the dictionary of arguments for plt.savefig(); some notes below:
-            - "path" must be specified; it can be any existing or non-existing path,
+
+            - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"} The default is None.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
             
         ax : matplotlib.ax, optional
         
@@ -1758,19 +1791,22 @@ class MultipleSeries:
         savefig_settings : dictionary
         
             the dictionary of arguments for plt.savefig(); some notes below:
-            - "path" must be specified; it can be any existing or non-existing path,
+
+            - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"} The default is None.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
             
         time_unit : str
         
-            the target time unit, possible inputs:
+            the target time unit, possible inputs::
+
             {
                 'year', 'years', 'yr', 'yrs',
                 'y BP', 'yr BP', 'yrs BP', 'year BP', 'years BP',
                 'ky BP', 'kyr BP', 'kyrs BP', 'ka BP', 'ka',
                 'my BP', 'myr BP', 'myrs BP', 'ma BP', 'ma',
             }
+
             default is None, in which case the code picks the most common time unit in the collection.
             If no discernible winner can be found, the unit of the first series in the collection is used. 
             
@@ -1871,31 +1907,31 @@ class MultipleSeries:
             soi = pyleo.utils.load_dataset('SOI')
             nino = pyleo.utils.load_dataset('NINO3')
             ms = soi & nino
-            fig, ax = ms.stackplot()
+            fig, axs = ms.stackplot()
 
         Let's change the labels on the left
 
         .. jupyter-execute::
 
-            fig, ax = ms.stackplot(labels=['SOI','NINO3'])
+            fig, axs = ms.stackplot(labels=['SOI','NINO3'])
 
         And let's remove them completely
 
         .. jupyter-execute::
 
-            fig, ax = ms.stackplot(labels=None)
+            fig, axs = ms.stackplot(labels=None)
 
         Now, let's add markers to the timeseries.
 
         .. jupyter-execute::
 
-            fig, ax = ms.stackplot(labels=None, plot_kwargs={'marker':'o'})
+            fig, axs = ms.stackplot(labels=None, plot_kwargs={'marker':'o'})
 
         Using different marker types on each series:
 
         .. jupyter-execute::
 
-            fig, ax = ms.stackplot(labels=None, plot_kwargs=[{'marker':'o'},{'marker':'^'}])
+            fig, axs = ms.stackplot(labels=None, plot_kwargs=[{'marker':'o'},{'marker':'^'}])
             
         By default, the y axes are kept very minimal to allow stacking many records. In some instances, however,
         one may want more detailed axes, with major and minor ticks. We also show how to enlarge the ylabels and
@@ -1903,8 +1939,8 @@ class MultipleSeries:
 
         .. jupyter-execute::
 
-            fig, ax = ms.stackplot(labels=None, ylabel_fontsize = 12, v_shift_factor = 0.9,
-                                   yticks_minor=True, xticks_minor=True, ylims='auto')
+            fig, axs = ms.stackplot(labels=None, ylabel_fontsize = 12, v_shift_factor = 0.9,
+                                    yticks_minor=True, xticks_minor=True, ylims='auto')
             
         This approach makes sense with small stacks, but quickly becomes unwieldy with large ones. Use at your own risk!
 
@@ -2103,18 +2139,20 @@ class MultipleSeries:
         savefig_settings : dictionary
             the dictionary of arguments for plt.savefig(); some notes below:
 
-            - 'path' must be specified; it can be any existing or non-existing path,
+            - 'path' must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in 'path', it will follow 'format'
             - 'format' can be one of {"pdf", 'eps', 'png', ps'} The default is None.
             
         time_unit : str
-            the target time unit, possible inputs:
+            the target time unit, possible inputs::
+
             {
                 'year', 'years', 'yr', 'yrs',
                 'y BP', 'yr BP', 'yrs BP', 'year BP', 'years BP',
                 'ky BP', 'kyr BP', 'kyrs BP', 'ka BP', 'ka',
                 'my BP', 'myr BP', 'myrs BP', 'ma BP', 'ma',
             }
+
             default is None, in which case the code picks the most common time unit in the collection.
             If no discernible winner can be found, the unit of the first series in the collection is used. 
                 
@@ -2253,13 +2291,15 @@ class MultipleSeries:
         """
         Align Series and place in DataFrame.
 
-        Column names will be taken from each Series' label. 
+        Column names will be taken from each Series' label. Series that share a label
+        (e.g. ensemble members) get a numbered suffix (label_0, label_1, ...), so none are dropped.
 
         Parameters
         ----------
         paleo_style : boolean, optional
             If True, will format datetime as the common time vector and assign as 
-            index name the time_name of the first series in the object. 
+            index name the time_name and time_unit of the first series in the object,
+            e.g. "Time [year C.E.]". 
             
         *args, **kwargs
             Arguments and keyword arguments to pass to ``common_time``.
@@ -2272,16 +2312,45 @@ class MultipleSeries:
         -------
         pandas.DataFrame
 
+        Examples
+        --------
+
+        By default, the series are aligned on the union of their time points, with NaN where a series has no value:
+
+        .. jupyter-execute::
+
+            ms = pyleo.MultipleSeries([pyleo.utils.load_dataset('SOI'), pyleo.utils.load_dataset('NINO3')])
+            df = ms.to_pandas()
+            df.head()
+
+        With ``use_common_time=True``, the series are first placed on a common time axis (see ``common_time``):
+
+        .. jupyter-execute::
+
+            ms.to_pandas(use_common_time=True).head()
+
         """
         if use_common_time:
             ms = self.common_time(*args, **kwargs)
         else:
             ms = self
         
-        df = pd.DataFrame({ser.metadata['label']: ser.to_pandas(paleo_style=paleo_style) for ser in ms.series_list})
+        labels = [ser.metadata['label'] for ser in ms.series_list]
+        if len(set(labels)) < len(labels):
+            # a dict keyed by label would drop series sharing a label (e.g. ensemble members), so number the duplicates
+            counts = collections.Counter(labels)
+            seen = collections.defaultdict(int)
+            unique_labels = []
+            for label in labels:
+                if counts[label] > 1:
+                    unique_labels.append(f'{label}_{seen[label]}')
+                    seen[label] += 1
+                else:
+                    unique_labels.append(label)
+            labels = unique_labels
+        df = pd.DataFrame({label: ser.to_pandas(paleo_style=paleo_style) for label, ser in zip(labels, ms.series_list)})
         if paleo_style:
-            tl = ms.series_list[0].time_name
-            df.index.name = tl if tl is not None else 'time' 
+            df.index.name = ms.series_list[0].make_labels()[0]
         return df
         
     def to_csv(self, path = None, *args, use_common_time=False,  **kwargs):
@@ -2325,7 +2394,7 @@ class MultipleSeries:
     
     def sel(self, value=None, time=None, tolerance=0):
         '''
-        Slice MulitpleSeries based on 'value' or 'time'. See examples in pyleoclim.series.Series for usage. 
+        Slice MultipleSeries based on 'value' or 'time'. See examples in pyleoclim.series.Series for usage. 
 
         Parameters
         ----------
@@ -2348,13 +2417,24 @@ class MultipleSeries:
 
         Returns
         -------
-        ms_new : pyleoclim.mulitpleseries.MultipleSeries
+        ms_new : pyleoclim.core.multipleseries.MultipleSeries
             Copy of `self`, sliced according to `value` and `time`.
             
         See also
         --------
         
         pyleoclim.series.Series.sel : Slicing a series by `value` and `time`. 
+
+        Examples
+        --------
+
+        Select the 1950-2000 interval of SOI and NINO3:
+
+        .. jupyter-execute::
+
+            ms = pyleo.MultipleSeries([pyleo.utils.load_dataset('SOI'), pyleo.utils.load_dataset('NINO3')])
+            ms_sel = ms.sel(time=slice(1950, 2000))
+            fig, axs = ms_sel.stackplot()
 
         '''
         
@@ -2380,12 +2460,22 @@ class MultipleSeries:
         Parameters
         ----------
         path : string, optional
-            The path to the file. The default is None, resulting in a file saved in the current working directory using the label for the dataset as filename if available or 'mulitpleseries.json' if label is not provided.
+            The path to the file. The default is None, resulting in a file saved in the current working directory, named after the label of the first series if available, or 'multipleseries.json' otherwise.
 
         Returns
         -------
         None.
-        
+
+        Examples
+        --------
+
+        Write a MultipleSeries to a JSON file:
+
+        .. jupyter-execute::
+
+            ms = pyleo.MultipleSeries([pyleo.utils.load_dataset('SOI'), pyleo.utils.load_dataset('NINO3')], label='ENSO')
+            ms.to_json('enso.json')
+
         '''
         
         if path is None:        
@@ -2395,9 +2485,9 @@ class MultipleSeries:
     
     @classmethod    
     def from_json(cls, path):
-        ''' Creates a pyleoclim.MulitpleSeries from a JSON file
+        ''' Creates a pyleoclim.MultipleSeries from a JSON file
         
-        The keys in the JSON file must correspond to the parameter associated with MulitpleSeries and Series objects
+        The keys in the JSON file must correspond to the parameter associated with MultipleSeries and Series objects
 
         Parameters
         ----------
@@ -2406,8 +2496,20 @@ class MultipleSeries:
 
         Returns
         -------
-        ts : pyleoclim.core.series.MulitplesSeries
+        ms : pyleoclim.core.multipleseries.MultipleSeries
             A Pyleoclim MultipleSeries object. 
+
+        Examples
+        --------
+
+        Write a MultipleSeries to a JSON file, then read it back:
+
+        .. jupyter-execute::
+
+            ms = pyleo.MultipleSeries([pyleo.utils.load_dataset('SOI'), pyleo.utils.load_dataset('NINO3')], label='ENSO')
+            ms.to_json('enso.json')
+            ms_json = pyleo.MultipleSeries.from_json('enso.json')
+            [s.label for s in ms_json.series_list]
 
         '''
         
@@ -2483,13 +2585,15 @@ class MultipleSeries:
             
         time_unit : str
         
-            the target time unit, possible input:
+            the target time unit, possible input::
+
             {
                 'year', 'years', 'yr', 'yrs',
                 'y BP', 'yr BP', 'yrs BP', 'year BP', 'years BP',
                 'ky BP', 'kyr BP', 'kyrs BP', 'ka BP', 'ka',
                 'my BP', 'myr BP', 'myrs BP', 'ma BP', 'ma',
             }
+
             default is None, in which case the code picks the most common time unit in the collection.
             If no unambiguous winner can be found, the unit of the first series in the collection is used. 
             
@@ -2525,9 +2629,10 @@ class MultipleSeries:
         savefig_settings : dictionary, optional
         
             the dictionary of arguments for plt.savefig(); some notes below:
-            - "path" must be specified; it can be any existing or non-existing path,
+
+            - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"} The default is None.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
             
         ax : matplotlib.ax, optional
         
@@ -2670,11 +2775,8 @@ class MultipleSeries:
         E.g. for time_axis = [0,1,3], resolution.resolution = [1,2] resolution.time = [0,1].
         Note that the MultipleResolution class requires a shared time unit. If the time_unit parameter is not passed, a time unit will be automatically determined.
 
-        Returns
-        -------
-        multipleresolution : pyleoclim.MultipleResolution
-            MultipleResolution object
-
+        Parameters
+        ----------
         time_unit : str
             Time unit to convert objects to. See pyleo.Series.convert_time_unit for options.
 
@@ -2682,8 +2784,15 @@ class MultipleSeries:
             Whether or not to print messages warning the user about automated decisions.
 
         statistic : str; {'median','mean',None}
-            If a recognized statistic is passed, this function will simply output that statistic applied to the resolution of each series in the MulitipleSeries object. Options are 'mean' or 'median'.
+            If a recognized statistic is passed, this function will simply output that statistic applied to the resolution of each series in the MultipleSeries object. Options are 'mean' or 'median'.
             If statistic is None, then the function will return a new MultipleResolution class with plotting capabilities.
+            The default is 'median', which will be deprecated in favor of None.
+
+        Returns
+        -------
+        res : list or pyleoclim.MultipleResolution
+            If ``statistic`` is 'median' or 'mean', a list with that statistic of the resolution of each series.
+            If ``statistic`` is None, a MultipleResolution object.
 
         See also
         --------
@@ -2716,7 +2825,7 @@ class MultipleSeries:
 
         .. jupyter-execute::
 
-            ms_resolution.summary_plot()
+            fig, ax = ms_resolution.summary_plot()
             """
          
         if statistic=='median':

@@ -43,7 +43,8 @@ import csv
 from tqdm import tqdm
 import warnings
 import collections
-from pprint import pprint
+from pprint import pformat
+import html
 from importlib.metadata import version
 
 
@@ -163,14 +164,6 @@ class Series:
     --------
     Import the Southern Oscillation Index (SOI) and display a quick synopsis:
 
-     .. jupyter-execute::
-         :hide-code:
-         import pyleoclim as pyleo 
-         import numpy as np
-         import matplotlib.pyplot as plt
-         import warnings
-         warnings.filterwarnings('ignore')
-        
     .. jupyter-execute::
 
         import pyleoclim as pyleo
@@ -349,13 +342,32 @@ class Series:
             self.archiveType = None
 
 
+    def _display_metadata(self):
+        ''' Metadata shown when the object is displayed (non-empty entries only)
+        '''
+        d = self.metadata
+        keys = ['label', 'importedFrom', 'archiveType', 'lat', 'lon', 'elevation', 'log']
+        return {key: d[key] for key in keys if d.get(key) is not None}
+
     def __repr__(self):
         ser = self.to_pandas(paleo_style=True)
-        d   = self.metadata
-        keys = ['importedFrom', 'label', 'archiveType', 'log']
-        metadata = {key: d[key] for key in keys if d[key] is not None}
-        #df = ser.to_frame()
-        return f'{pprint(metadata)}\n{repr(ser)}'
+        return f'{pformat(self._display_metadata(), sort_dicts=False)}\n{repr(ser)}'
+
+    def _repr_html_(self):
+        ''' Rich display in Jupyter notebooks: a metadata table above the data table
+        '''
+        metadata = self._display_metadata()
+        log = metadata.pop('log', None)
+        rows = ''.join(f'<tr><th style="text-align:left">{html.escape(str(k))}</th>'
+                       f'<td style="text-align:left">{html.escape(str(v))}</td></tr>'
+                       for k, v in metadata.items())
+        out = f'<p><b>pyleoclim.{type(self).__name__}</b> ({len(self.time)} points)</p>'
+        if rows:
+            out += f'<table>{rows}</table>'
+        if log:
+            entries = ''.join(f'<li>{html.escape(str(entry))}</li>' for entry in log)
+            out += f'<details><summary>log ({len(log)} entries)</summary><ol>{entries}</ol></details>'
+        return out + self.to_pandas(paleo_style=True).to_frame()._repr_html_()
 
     def __and__(self, other):
         """
@@ -441,6 +453,19 @@ class Series:
         This method first checks if the index of the pandas Series is a DatetimeIndex. If it is, it converts the index to seconds if it's not already in that unit. Then it converts the datetime index to a time array using the 'time_unit' and 'time_name' from the metadata.
 
         The method then returns a new Series object with the converted time and values, and the provided metadata.
+
+        Examples
+        --------
+
+        Round-trip through pandas: export SOI to a pandas Series, then rebuild a pyleoclim Series using the original metadata.
+
+        .. jupyter-execute::
+
+            soi = pyleo.utils.load_dataset('SOI')
+            ser = soi.to_pandas()
+            soi2 = pyleo.Series.from_pandas(ser, metadata=soi.metadata)
+            soi2.equals(soi)
+
         """
 
         # First fill metadata gaps
@@ -476,6 +501,23 @@ class Series:
         Returns
         -------
         ser : pd.Series representation of the pyleo.Series object
+
+        Examples
+        --------
+
+        By default, the index is a datetime index:
+
+        .. jupyter-execute::
+
+            soi = pyleo.utils.load_dataset('SOI')
+            ser = soi.to_pandas()
+            ser.head()
+
+        With ``paleo_style=True``, the index holds the original time values, and the index and Series are named after the time and value labels:
+
+        .. jupyter-execute::
+
+            soi.to_pandas(paleo_style=True).head()
 
         '''
         ser = pd.Series(self.value, index=self.datetime_index, name=self.value_name)
@@ -559,6 +601,18 @@ class Series:
 
         pyleoclim.Series.to_csv
 
+        Examples
+        --------
+
+        Write SOI to a CSV file (with a metadata header), then read it back:
+
+        .. jupyter-execute::
+
+            soi = pyleo.utils.load_dataset('SOI')
+            soi.to_csv(path='soi_data.csv')
+            soi_csv = pyleo.Series.from_csv('soi_data.csv')
+            soi_csv.equals(soi)
+
         '''
         metadata = {}
         # read in metadata header
@@ -630,6 +684,18 @@ class Series:
         ts : pyleoclim.core.series.Series
             A Pyleoclim Series object.
 
+        Examples
+        --------
+
+        Write SOI to a JSON file, then read it back:
+
+        .. jupyter-execute::
+
+            soi = pyleo.utils.load_dataset('SOI')
+            soi.to_json('soi.json')
+            soi_json = pyleo.Series.from_json('soi.json')
+            soi_json.equals(soi)
+
         '''
 
         a = jsonutils.open_json(path)
@@ -643,13 +709,26 @@ class Series:
 
         Parameters
         ----------
-        method : str
-            The name of the pandas method to apply to the Series object
+        method : callable
+            A function that takes a pandas Series and returns a pandas Series,
+            e.g. ``lambda s: s.rolling(12).mean()``.
 
         Returns
         -------
         Series
             A new Series object with the result of the method applied to the original Series object
+
+        Examples
+        --------
+
+        Apply any function that takes and returns a pandas Series, here a centered 12-month running mean of NINO3:
+
+        .. jupyter-execute::
+
+            nino3 = pyleo.utils.load_dataset('NINO3')
+            nino3_rm = nino3.pandas_method(lambda s: s.rolling(12, center=True).mean())
+            fig, ax = nino3.plot(alpha=0.5, label='monthly')
+            ax = nino3_rm.plot(ax=ax, label='12-month running mean')
 
         '''
         ser = self.to_pandas()
@@ -744,6 +823,17 @@ class Series:
         See also
         --------
         pyleoclim.utils.tsbase.overlap : compute length of overlap
+
+        Examples
+        --------
+
+        SOI and NINO3 share part of their time span; ``overlap`` returns its length in the time units of the calling series:
+
+        .. jupyter-execute::
+
+            soi = pyleo.utils.load_dataset('SOI')
+            nino3 = pyleo.utils.load_dataset('NINO3')
+            soi.overlap(nino3)
 
         '''
         time_pars_left = tsbase.time_unit_to_datum_exp_dir(self.time_unit,time_name=self.time_name)
@@ -853,7 +943,8 @@ class Series:
         Parameters
         ----------
         time_unit : str
-            the target time unit, possible input:
+            the target time unit, possible input::
+
             {
                 'year', 'years', 'yr', 'yrs', 'CE', 'AD',
                 'y BP', 'yr BP', 'yrs BP', 'year BP', 'years BP',
@@ -863,6 +954,11 @@ class Series:
 
         keep_log : Boolean
             if True, adds this step and its parameter to the series log.
+
+        Returns
+        -------
+        new_ts : Series
+            A new Series object with the time axis expressed in ``time_unit``.
 
         Examples
         --------
@@ -949,9 +1045,9 @@ class Series:
 
         Returns
         -------
-        res : dictionary
-            Contains the mean, median, minimum value, maximum value, standard
-            deviation, and interquartile range for the Series.
+        res : dict
+            Keys ``'mean'``, ``'median'``, ``'min'``, ``'max'``, ``'std'`` and ``'IQR'``
+            (interquartile range), computed while ignoring NaNs.
 
         Examples
         --------
@@ -1093,9 +1189,10 @@ class Series:
 
         savefig_settings : dict
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         ax : matplotlib.axis, optional
             the axis object from matplotlib
@@ -1144,7 +1241,7 @@ class Series:
 
         .. jupyter-execute::
 
-            fig, ax = ts.plot(color='k', savefig_settings={'path': 'ts_plot3.png'}); pyleo.closefig(fig)
+            fig, ax = ts.plot(color='k', savefig_settings={'path': 'ts_plot3.png'})
             pyleo.savefig(fig,path='ts_plot3.png')
 
 
@@ -1257,9 +1354,10 @@ class Series:
 
         savefig_settings : dict
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         ax : matplotlib.axis, optional
             the axis object from matplotlib
@@ -1374,7 +1472,7 @@ class Series:
                 1. 'kaiser': variant of the Kaiser-Guttman rule, retaining eigenvalues larger than the median
                 2. 'mcssa': Monte-Carlo SSA (use modes above the 95% quantile from an AR(1) process)
                 3. 'var': first K modes that explain at least var_thresh % of the variance. Default is None, which bypasses truncation (K = M)
-                4. 'knee': Wherever the "knee" of the screeplot occurs. (See kneed's `documentation <https://kneed.readthedocs.io/en/latest/index.html>`_)
+                4. 'knee': Wherever the "knee" of the screeplot occurs. (See kneed's `documentation <https://kneed.readthedocs.io/en/latest/index.html>`__)
             
             The knee method is recommended as a first pass at identifying significant modes as it tends to be more robust than 'kaiser' or 'var', and faster than 'mcssa'.
             While no truncation method is imposed by default, if the goal is to enhance the S/N ratio and reconstruct a smooth version of the attractor's skeleton,
@@ -1386,25 +1484,21 @@ class Series:
         online : bool; {True,False}
             Whether or not to conduct knee finding analysis online or offline.
             Only called when trunc = 'knee'. Default is True
-            See kneed's `documentation <https://kneed.readthedocs.io/en/latest/api.html#kneelocator>`_ for details.
+            See kneed's `documentation <https://kneed.readthedocs.io/en/latest/api.html#kneelocator>`__ for details.
 
         Returns
         -------
-        res : object of the SsaRes class containing:
+        resc : SsaRes
+            Object with the following attributes:
 
-        eigvals : (M, ) array of eigenvalues
-
-        eigvecs : (M, M) Matrix of temporal eigenvectors (T-EOFs)
-
-        PC : (N - M + 1, M) array of principal components (T-PCs)
-
-        RCmat : (N,  M) array of reconstructed components
-
-        RCseries : (N,) reconstructed series, with mean and variance restored (same type as original)
-
-        pctvar: (M, ) array of the fraction of variance (%) associated with each mode
-
-        eigvals_q : (M, 2) array contaitning the 5% and 95% quantiles of the Monte-Carlo eigenvalue spectrum [ if nMC >0 ]
+            - eigvals : (M, ) array of eigenvalues
+            - eigvecs : (M, M) matrix of temporal eigenvectors (T-EOFs)
+            - PC : (N - M + 1, M) array of principal components (T-PCs)
+            - RCmat : (N, M) array of reconstructed components
+            - RCseries : (N, ) reconstructed series, with mean and variance restored (same type as the original)
+            - pctvar : (M, ) array of the fraction of variance (%) associated with each mode
+            - mode_idx : indices of the modes retained according to ``trunc``
+            - eigvals_q : (M, 2) array containing the 5% and 95% quantiles of the Monte-Carlo eigenvalue spectrum (only if nMC > 0)
 
         References
         ----------
@@ -1472,6 +1566,7 @@ class Series:
         including all the El Niño/La Niña events. What is left (the blue wiggles not captured in the orange curve) 
         are high-frequency oscillations that might be considered "noise" from the standpoint of ENSO dynamics. 
         This illustrates how SSA might be used for filtering a timeseries. One must be careful however:
+
             * there was not much rhyme or reason for picking 14 modes. Why not 5, or 39? All we have seen so far is that they gather >95% of the variance, which is by no means a magic number.
             * there is no guarantee that the first few modes will filter out high-frequency behavior, or at what frequency cutoff they will do so. If you need to cut out specific frequencies,  you are better off doing it with a classical filter, like the butterworth filter implemented in Pyleoclim. However, in many instances the choice of a cutoff frequency is itself rather arbitrary. In such cases, SSA provides a principled alternative for generating a version of a timeseries that preserves dominant features and excludes the rest.
             * as with all orthgonal decompositions, summing over all RCs will recover the original signal within numerical precision.
@@ -1538,6 +1633,17 @@ class Series:
         Returns
         -------
         res : bool
+            True if all time increments are within ``tol`` of each other, False otherwise.
+
+        Examples
+        --------
+
+        SOI is not exactly evenly spaced, but its interpolated version is:
+
+        .. jupyter-execute::
+
+            soi = pyleo.utils.load_dataset('SOI')
+            print(soi.is_evenly_spaced(), soi.interp().is_evenly_spaced())
 
         '''
 
@@ -1800,9 +1906,10 @@ class Series:
 
         savefig_settings : dict
             the dictionary of arguments for plt.savefig(); some notes below:
+
               - "path" must be specified; it can be an existing or new path,
                 with or without a suffix; if the suffix is not given in "path", it will follow "format"
-              - "format" can be one of {"pdf", "eps", "png", "ps"}
+              - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         ax : matplotlib.axis, optional
             A matplotlib axis
@@ -1818,6 +1925,14 @@ class Series:
 
         plot_kwargs : dict
             Plotting arguments for seaborn histplot: https://seaborn.pydata.org/generated/seaborn.histplot.html
+
+        Returns
+        -------
+        fig : matplotlib.figure.Figure
+            The figure. Only returned if ``ax`` is None.
+
+        ax : matplotlib.axes.Axes
+            The axis with the distribution plot. If ``ax`` was provided, only ``ax`` is returned.
 
         See also
         --------
@@ -1991,14 +2106,17 @@ class Series:
         psd_plot_kwargs : dict
             arguments to be passed to the psd plot, see PSD.plot for details
             Certain psd plot settings are required by summary plot formatting. These include:
+
                 - ylabel
                 - legend
                 - tick parameters
-            These will be overriden by summary plot to prevent formatting errors
+
+            These will be overridden by summary plot to prevent formatting errors
 
         gridspec_kwargs : dict
             arguments used to build the specifications for gridspec configuration
             The plot is constructed with six slots:
+
                 - slot [0] contains a subgridspec containing the timeseries and scalogram (shared x axis)
                 - slot [1] contains a subgridspec containing an empty slot and the PSD plot (shared y axis with scalogram)
                 - slot [2] and slot [3] are empty to allow ample room for xlabels for the scalogram and PSD plots
@@ -2018,9 +2136,19 @@ class Series:
 
         savefig_settings : dict
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
+
+        Returns
+        -------
+        fig : matplotlib.figure.Figure
+            The figure.
+
+        ax : dict
+            Dictionary of matplotlib.axes.Axes, with keys ``'ts'`` (timeseries), ``'scal'`` (scalogram),
+            ``'psd'`` (power spectrum), ``'cb'`` (colorbar) and, if ``legend`` is True, ``'leg'`` (legend).
 
         See also
         --------
@@ -2046,16 +2174,14 @@ class Series:
             psd = series.spectral(freq = 'welch')
             scalogram = series.wavelet(freq = 'welch')
 
-            fig, ax = series.summary_plot(psd = psd,scalogram = scalogram)
-            pyleo.closefig(fig)
+            fig, axs = series.summary_plot(psd = psd,scalogram = scalogram)
 
         Summary_plot with pre-generated psd and scalogram objects from before and some plot modification arguments passed. Note that if the scalogram contains saved noise realizations these will be flexibly reused. See pyleo.Scalogram.signif_test() for details
 
         .. jupyter-execute::
 
             psd = series.spectral(freq = 'welch').signif_test(number=20)
-            fig, ax = series.summary_plot(psd = psd,scalogram = scalogram, period_lim = [0,5], ts_plot_kwargs = {'color':'Purple','linewidth':.5}, psd_plot_kwargs = {'color':'Purple','linewidth':1.5})
-            pyleo.closefig(fig)
+            fig, axs = series.summary_plot(psd = psd,scalogram = scalogram, period_lim = [0,5], ts_plot_kwargs = {'color':'Purple','linewidth':.5}, psd_plot_kwargs = {'color':'Purple','linewidth':1.5})
         '''
 
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()
@@ -2459,6 +2585,18 @@ class Series:
         new : Series
             Series object with removed NaNs and sorting
 
+        Examples
+        --------
+
+        Remove NaNs and sort the time axis:
+
+        .. jupyter-execute::
+
+            ts = pyleo.Series(time=[3, 1, 4, 2, 5], value=[3., np.nan, 4., 2., 5.],
+                             dropna=False, sort_ts=None, verbose=False)
+            ts_clean = ts.clean()
+            print(ts_clean.time, ts_clean.value)
+
         '''
         new = self.copy()
         v_mod, t_mod = tsbase.clean_ts(self.value, self.time, verbose=verbose)
@@ -2486,6 +2624,18 @@ class Series:
         -------
         new : Series
             Series object with removed NaNs and sorting
+
+        Examples
+        --------
+
+        A Series with a decreasing time axis is sorted to increasing time by default:
+
+        .. jupyter-execute::
+
+            ts = pyleo.Series(time=[5, 4, 3, 2, 1], value=[5., 4., 3., 2., 1.],
+                             sort_ts=None, verbose=False)
+            print(ts.sort().time)
+            print(ts.sort(ascending=False).time)
 
         '''
         new = self.copy()
@@ -2750,18 +2900,37 @@ class Series:
     def gaussianize(self, keep_log = False):
         ''' Gaussianizes the timeseries (i.e. maps its values to a standard normal)
 
+        Parameters
+        ----------
+        keep_log : bool
+            If True, adds this transformation to the series log. The default is False.
+
         Returns
         -------
         new : Series
-            The Gaussianized series object
-
-        keep_log : Boolean
-            if True, adds this transformation to the series log.
+            The Gaussianized series object.
 
         References
         ----------
 
         Emile-Geay, J., and M. Tingley (2016), Inferring climate variability from nonlinear proxies: application to palaeo-enso studies, Climate of the Past, 12 (1), 31–50, doi:10.5194/cp- 12-31-2016.
+
+        Examples
+        --------
+
+        The LR04 benthic stack has a skewed distribution:
+
+        .. jupyter-execute::
+
+            lr04 = pyleo.utils.load_dataset('LR04')
+            fig, ax = lr04.histplot()
+
+        After gaussianization, its values follow a standard normal distribution:
+
+        .. jupyter-execute::
+
+            fig, ax = lr04.gaussianize().histplot()
+
         '''
         new = self.copy()
         v_mod = tsutils.gaussianize(self.value)
@@ -2815,6 +2984,25 @@ class Series:
         new : Series
             The centered series object
 
+        Examples
+        --------
+
+        Remove the mean of the whole series:
+
+        .. jupyter-execute::
+
+            hadcrut = pyleo.utils.load_dataset('HadCRUT5')
+            hadcrut_c = hadcrut.center()
+            print(hadcrut_c.value.mean())
+
+        Or the mean over a reference period, here 1961-1990, to express the series as anomalies relative to that period:
+
+        .. jupyter-execute::
+
+            hadcrut_ref = hadcrut.center(timespan=[1961, 1990])
+            fig, ax = hadcrut_c.plot(label='centered on full record')
+            ax = hadcrut_ref.plot(ax=ax, label='centered on 1961-1990')
+
         '''
         new = self.copy()
         if timespan is not None:
@@ -2850,8 +3038,22 @@ class Series:
         Returns
         -------
         res : MultipleSeries or Series
-            If gaps were detected, returns the segments in a MultipleSeries object,
-            else, returns the original timeseries.
+            If gaps were detected, the segments in a MultipleSeries object;
+            otherwise, the original Series.
+
+        Examples
+        --------
+
+        Remove 20 years from NINO3 to create a gap, then segment the series at that gap:
+
+        .. jupyter-execute::
+
+            nino3 = pyleo.utils.load_dataset('NINO3')
+            keep = (nino3.time < 1900) | (nino3.time > 1920)
+            gappy = pyleo.Series(time=nino3.time[keep], value=nino3.value[keep],
+                                 time_unit=nino3.time_unit, label='NINO3 with a gap', verbose=False)
+            segments = gappy.segment()
+            fig, ax = segments.plot()
 
         """
         seg_y, seg_t, n_segs = tsutils.ts2segments(self.value,self.time,factor=factor)
@@ -3142,7 +3344,7 @@ class Series:
             If None, will use the start point and end point of the original timeseries
 
         dt : float
-            The time spacing to fill the NaNs; default is 1.
+            The spacing of the new, regular time axis; default is 1.
 
         keep_log : Boolean
             if True, adds this step and its parameters to the series log.
@@ -3150,7 +3352,21 @@ class Series:
         Returns
         -------
         new : Series
-            The sliced Series object.
+            Series on a regular time axis spanning ``timespan`` with spacing ``dt``. Values are kept
+            where a new time point exactly matches an original one, and set to NaN elsewhere.
+
+        Examples
+        --------
+
+        Drop a few years from the annual HadCRUT5 series, then put them back as NaNs on a regular, 1-year axis:
+
+        .. jupyter-execute::
+
+            hadcrut = pyleo.utils.load_dataset('HadCRUT5')
+            keep = ~np.isin(hadcrut.time, [1900, 1901, 1902])
+            gappy = pyleo.Series(time=hadcrut.time[keep], value=hadcrut.value[keep], verbose=False)
+            filled = gappy.fill_na(dt=1)
+            print(len(gappy.time), len(filled.time), np.isnan(filled.value).sum())
 
         '''
         new = self.copy()
@@ -3190,6 +3406,7 @@ class Series:
         method : str, optional
             The method for detrending. The default is 'emd'.
             Options include:
+
                 * "linear": the result of a n ordinary least-squares stright line fit to y is subtracted.
                 * "constant": only the mean of data is subtracted.
                 * "savitzky-golay", y is filtered using the Savitzky-Golay filters and the resulting filtered series is subtracted from y.
@@ -3522,6 +3739,7 @@ class Series:
                 is appropriate for evenly-spaced series.
             wwz - the weighted wavelet Z-transform [2]
                 is appropriate for unevenly-spaced series.
+
             Default is cwt, returning an error if the Series is unevenly-spaced.
 
         freq : str or array, optional
@@ -3759,7 +3977,7 @@ class Series:
             ts_air = pyleo.utils.load_dataset('AIR')
             ts_nino = pyleo.utils.load_dataset('NINO3')
             coh = ts_air.wavelet_coherence(ts_nino)
-            coh.plot()
+            fig, ax = coh.plot()
 
         Note that in this example both timeseries area already on a common,
         evenly-spaced time axis. If they are not (either because the data are unevenly spaced,
@@ -3772,7 +3990,7 @@ class Series:
         .. jupyter-execute::
 
              coh_wwz = ts_air.wavelet_coherence(ts_nino, method = 'wwz')
-             coh_wwz.plot()
+             fig, ax = coh_wwz.plot()
 
         As with wavelet analysis, both CWT and WWZ admit optional arguments through `settings`.
         For instance, one can adjust the resolution of the time axis on which coherence is evaluated:
@@ -3780,14 +3998,14 @@ class Series:
         .. jupyter-execute::
 
              coh_wwz = ts_air.wavelet_coherence(ts_nino, method = 'wwz', settings = {'ntau':20})
-             coh_wwz.plot()
+             fig, ax = coh_wwz.plot()
 
         The frequency (scale) axis can also be customized, e.g. to focus on scales from 1 to 20y, with 24 scales:
 
         .. jupyter-execute::
 
              coh = ts_air.wavelet_coherence(ts_nino, freq_kwargs={'fmin':1/20,'fmax':1,'nf':24})
-             coh.plot()
+             fig, ax = coh.plot()
 
         Significance is assessed similarly to PSD or Scalogram objects:
 
@@ -3795,7 +4013,7 @@ class Series:
 
             cwt_sig = coh.signif_test(number=20, qs=[.9,.95]) # specifiying 2 significance thresholds does not take any more time.
             # by default, the plot function will look for the closest quantile to 0.95, but it is easy to adjust:
-            cwt_sig.plot(signif_thresh = 0.9)
+            fig, ax = cwt_sig.plot(signif_thresh = 0.9)
 
         Another plotting option, `dashboard()`, allows to visualize both
         timeseries as well as the wavelet transform coherency (WTC), which quantifies where
@@ -3804,7 +4022,7 @@ class Series:
 
         .. jupyter-execute::
 
-            cwt_sig.dashboard()
+            fig, axs = cwt_sig.dashboard()
 
         Note: this design balances many considerations, and is not easily customizable.
 
@@ -3950,7 +4168,7 @@ class Series:
 
             # SOI and NINO3 have different time axes: opt in to aligning them
             gcoh = soi.global_coherence(nino3, wavelet_kwargs={"common_time_kwargs": {}})
-            gcoh.plot()
+            fig, ax = gcoh.plot()
             '''
         
         wavelet_kwargs = {} if wavelet_kwargs is None else wavelet_kwargs.copy()
@@ -4008,8 +4226,8 @@ class Series:
 
         statistic : str
             statistic being evaluated. Can use any of the SciPy-supported ones:
-                https://docs.scipy.org/doc/scipy/reference/stats.html#association-correlation-tests
-                Currently supported: ['pearsonr','spearmanr','pointbiserialr','kendalltau','weightedtau']
+            https://docs.scipy.org/doc/scipy/reference/stats.html#association-correlation-tests
+            Currently supported: ['pearsonr','spearmanr','pointbiserialr','kendalltau','weightedtau']
             Default: 'pearsonr'.
 
         method : str, {'ttest','built-in','ar1sim','phaseran','CN'}
@@ -4105,7 +4323,7 @@ class Series:
             corr_res = ts_nino.correlation(ts_air, statistic='spearmanr', method = 'phaseran', number=20)
             print(corr_res)
             
-            # To use the built-in signficance test:
+            # To use the built-in significance test:
             corr_res2s = ts_nino.correlation(ts_air, statistic='spearmanr', method = 'built-in')
             print(corr_res2s)
             
@@ -4220,8 +4438,12 @@ class Series:
 
         Returns
         -------
-        res : dict
-            Dictionary containing the results of the the causality analysis. See indivudal methods for details
+        causal_res : dict
+            Results of the causality analysis. For ``method='liang'``, keys include ``'T21'``, ``'tau21'``
+            and ``'Z'`` (information flow from ``target_series`` to this series), plus significance
+            estimates; see :func:`pyleoclim.utils.causality.liang_causality`. For ``method='granger'``,
+            the dictionary returned by statsmodels' ``grangercausalitytests``, keyed by lag;
+            see :func:`pyleoclim.utils.causality.granger_causality`.
 
         See also
         --------
@@ -4427,9 +4649,10 @@ class Series:
             Arguments for the plot displaying the outliers. The default is None.
         savefigoutliers_settings : dict, optional
             Saving options for the outlier plot. The default is None.
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
         fig_clusters : bool, optional
             Whether to display the clusters. The default is True.
         figsize_clusters : list, optional
@@ -4438,9 +4661,10 @@ class Series:
             Arguments for the cluster plot. The default is None.
         savefigclusters_settings : dict, optional
             Saving options for the cluster plot. The default is None.
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
         keep_log : Boolean
             if True, adds the previous method parameters to the series log.
 
@@ -4667,6 +4891,18 @@ class Series:
 
         pyleoclim.utils.tsutils.interp : interpolation function
 
+        Examples
+        --------
+
+        LR04 is unevenly spaced. Linearly interpolate it onto a regular 1-ky axis:
+
+        .. jupyter-execute::
+
+            lr04 = pyleo.utils.load_dataset('LR04')
+            lr04_i = lr04.interp(step=1)
+            fig, ax = lr04.plot(marker='o', linestyle='', markersize=3, label='original', xlim=[0, 500])
+            ax = lr04_i.plot(ax=ax, label='interpolated (step = 1 ky)')
+
         '''
         new = self.copy()
         ti, vi = tsutils.interp(self.time,self.value,interp_type=method,**kwargs)
@@ -4712,6 +4948,19 @@ class Series:
         --------
 
         pyleoclim.utils.tsutils.gkernel : application of a Gaussian kernel
+
+        Examples
+        --------
+
+        Coarse-grain the GISP2 record, whose spacing ranges from about 3 to 500 years, with a Gaussian kernel:
+
+        .. jupyter-execute::
+
+            gisp2 = pyleo.utils.load_dataset('GISP2')
+            gisp2_gk = gisp2.gkernel(step=200)
+            fig, ax = gisp2.plot(alpha=0.5, label='original')
+            ax = gisp2_gk.plot(ax=ax, label='Gaussian kernel (step = 200 y)')
+
         '''
         if step_type is not None:
             warnings.warn("step_type is deprecated. Please use step_style instead",
@@ -4748,6 +4997,18 @@ class Series:
         --------
 
         pyleoclim.utils.tsutils.bin : bin the series values into evenly-spaced time bins
+
+        Examples
+        --------
+
+        Bin the GISP2 record into 200-year bins (by default, the mean of the values in each bin):
+
+        .. jupyter-execute::
+
+            gisp2 = pyleo.utils.load_dataset('GISP2')
+            gisp2_bin = gisp2.bin(bin_size=200)
+            fig, ax = gisp2.plot(alpha=0.5, label='original')
+            ax = gisp2_bin.plot(ax=ax, label='200-y bins')
 
         '''
         new=self.copy()
@@ -4871,19 +5132,19 @@ class Series:
 
         .. jupyter-execute::
 
-            resolution.plot()
+            fig, ax = resolution.plot()
 
         The distribution of resolution
 
         .. jupyter-execute::
 
-            resolution.histplot()
+            fig, ax = resolution.histplot()
 
         Or a dashboard combining plot() and histplot() side by side:
 
         .. jupyter-execute::
 
-            resolution.dashboard()
+            fig, axs = resolution.dashboard()
 
         """
 
@@ -4921,6 +5182,27 @@ class SeriesResampler:
     then they will get back a pyleoclim.Series, and `SeriesResampler`
     will only be used in an intermediate step. Think of it as an
     implementation detail.
+
+    Parameters
+    ----------
+    rule : str
+        pandas offset alias (e.g. ``'1000YS'``), as built by :meth:`pyleoclim.core.series.Series.resample` from the user's rule.
+
+    series : pandas.Series
+        The Series, converted with ``to_pandas()``.
+
+    metadata : dict
+        Metadata of the original Series, used to rebuild it after resampling.
+
+    keep_log : bool
+        If True, adds the resampling step to the log of the returned Series.
+
+    kwargs : dict
+        Additional arguments passed to ``pandas.Series.resample``.
+
+    See also
+    --------
+    pyleoclim.core.series.Series.resample : the public method, with examples
     """
     def __init__(self, rule, series, metadata, keep_log, kwargs):
         self.rule = rule

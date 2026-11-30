@@ -48,9 +48,10 @@ class EnsMultivarDecomp():
 
         savefig_settings : dict
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         title : str, optional
             text for figure title
@@ -143,7 +144,7 @@ class EnsMultivarDecomp():
 
             mul_ens = pyleo.MulEnsGeoSeries([nino3_ens,soi_ens])
             mcpca = mul_ens.mcpca(nsim=10,seed=42)
-            mcpca.modeplot()'''
+            fig, axs = mcpca.modeplot()'''
 
         plot_envelope_kwargs = {} if plot_envelope_kwargs is None else plot_envelope_kwargs.copy()
         psd_envelope_kwargs = {} if psd_envelope_kwargs is None else psd_envelope_kwargs.copy()
@@ -297,9 +298,10 @@ class EnsMultivarDecomp():
             
         savefig_settings : dict
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
 
         ax : matplotlib.axis, optional
             the axis object from matplotlib
@@ -330,7 +332,7 @@ class EnsMultivarDecomp():
 
             mul_ens = pyleo.MulEnsGeoSeries([nino3_ens,soi_ens])
             mcpca = mul_ens.mcpca(nsim=10,seed=42)
-            mcpca.screeplot()'''
+            fig, ax = mcpca.screeplot()'''
         
         violin_kwargs = {} if violin_kwargs is None else violin_kwargs.copy()
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()

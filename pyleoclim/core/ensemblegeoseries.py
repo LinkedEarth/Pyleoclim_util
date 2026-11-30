@@ -558,13 +558,15 @@ class EnsembleGeoSeries(EnsembleSeries):
 
         gridspec_kwargs : dict, optional
             Optional dictionary for configuring dashboard layout using gridspec
-            For information about Gridspec configuration, refer to `Matplotlib documentation <https://matplotlib.org/3.5.0/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec>_. The default is None.
+            For information about Gridspec configuration, refer to `Matplotlib documentation <https://matplotlib.org/3.5.0/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec>`_. The default is None.
 
         savefig_settings : dict, optional
             the dictionary of arguments for plt.savefig(); some notes below:
+
             - "path" must be specified; it can be an existing or new path,
               with or without a suffix; if the suffix is not given in "path", it will follow "format"
-            - "format" can be one of {"pdf", "eps", "png", "ps"}.
+            - "format" can be one of {"pdf", "eps", "png", "ps"}. The default is None.
+
             The default is None.
 
         Returns
@@ -607,7 +609,7 @@ class EnsembleGeoSeries(EnsembleSeries):
 
             ts = pyleo.utils.datasets.load_dataset('EDC-dD')
             ts_interp = ts.convert_time_unit('kyr BP').interp(step=.5) # interpolate for a faster result
-            fig, ax = ts_interp.dashboard()
+            fig, axs = ts_interp.dashboard()
 
         '''
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()
