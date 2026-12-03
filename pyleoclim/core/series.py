@@ -2592,6 +2592,9 @@ class Series:
 
         .. jupyter-execute::
 
+            import numpy as np
+            import pyleoclim as pyleo
+
             ts = pyleo.Series(time=[3, 1, 4, 2, 5], value=[3., np.nan, 4., 2., 5.],
                              dropna=False, sort_ts=None, verbose=False)
             ts_clean = ts.clean()
