@@ -45,6 +45,30 @@ def test_bin_t4(unevenly_spaced_series,statistic):
 def test_bin_t5(unevenly_spaced_series,start,stop,bin_size,step_style,no_nans):
     tsutils.bin(unevenly_spaced_series.time,unevenly_spaced_series.value,start=start,stop=stop,bin_size=bin_size,step_style=step_style,no_nans=no_nans)
 
+def test_bin_t6():
+    '''bin_edges given as a list or an ndarray gives identical results'''
+    x = np.array([1,2,3,5,8,12,20])
+    y = np.arange(len(x), dtype=float)
+    edges = [1,4,8,12,16,20]
+    res_list = tsutils.bin(x, y, bin_edges=edges)
+    res_arr = tsutils.bin(x, y, bin_edges=np.array(edges))
+    assert set(res_list.keys()) == {'bins','binned_values','n','error'}
+    for key in res_list:
+        np.testing.assert_array_equal(res_list[key], res_arr[key])
+    assert_array_equal(res_list['bins'], [2.5, 6, 10, 14, 18])
+
+def test_bin_t7():
+    '''time_axis given as a list or an ndarray gives identical results'''
+    x = np.array([1,2,3,5,8,12,20])
+    y = np.arange(len(x), dtype=float)
+    time_axis = [1,4,8,12,16,20]
+    res_list = tsutils.bin(x, y, time_axis=time_axis)
+    res_arr = tsutils.bin(x, y, time_axis=np.array(time_axis))
+    assert set(res_list.keys()) == {'bins','binned_values','n','error'}
+    for key in res_list:
+        np.testing.assert_array_equal(res_list[key], res_arr[key])
+    assert_array_equal(res_list['bins'], time_axis)
+
 def test_gkernel_t0(unevenly_spaced_series):
     t,v = tsutils.gkernel(unevenly_spaced_series.time,unevenly_spaced_series.value)
     assert isinstance(t,np.ndarray)

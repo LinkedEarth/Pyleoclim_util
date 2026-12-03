@@ -560,13 +560,13 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
         Statistic to calculate and return in values. Default is 'mean'.
         See scipy.stats.binned_statistic for other options.
 
-    bin_edges : np.ndarray
-        The edge of bins to use for binning. 
+    bin_edges : array-like
+        The edges of the bins to use for binning.
         E.g. if bins = [1,2,3,4], bins will be [1,2), [2,3), [3,4].
         See scipy.stats.binned_statistic for details.
         Start, stop, bin_size, step_style, and time_axis will be ignored if this is passed.
     
-    time_axis : np.ndarray
+    time_axis : array-like
         The time axis to use for binning. If passed, bin_edges will be set as the midpoints between times.
         The first time will be used as the left most edge, the last time will be used as the right most edge.
         Start, stop, bin_size, and step_style will be ignored if this is passed.
@@ -580,11 +580,11 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
     binned_values : array
         The binned values
     bins : array
-        The bins (centered on the median, i.e., the 100-200 bin is 150)
+        The bin midpoints (e.g., the 100-200 bin is 150), or the supplied `time_axis` if one was passed
     n : array
         Number of data points in each bin
     error : array
-        The standard error on the mean in each bin
+        The standard deviation of the values in each bin
 
     Notes
     -----
@@ -617,8 +617,8 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
 
         x = np.array([1,2,3,5,8,12,20])
         y = np.ones(len(x))
-        xb,yb = pyleo.utils.tsutils.bin(x,y,bin_edges=[1,4,8,12,16,20])
-        xb
+        res = pyleo.utils.tsutils.bin(x,y,bin_edges=[1,4,8,12,16,20])
+        res['bins']
 
     Next, priority will go to `time_axis` if it is passed. In this case, bin edges will be taken as the midpoints between time axis points.
     The first and last time point will be used as the left most and right most bin edges.
@@ -627,35 +627,35 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
 
         x = np.array([1,2,3,5,8,12,20])
         y = np.ones(len(x))
-        xb,yb = pyleo.utils.tsutils.bin(x,y,time_axis=[1,4,8,12,16,20])
-        xb
+        res = pyleo.utils.tsutils.bin(x,y,time_axis=[1,4,8,12,16,20])
+        res['bins']
     
-    If `time_axis` is None, `bin_size` will be considered, overriding `step_style if it is passed. `start` and `stop` will be generated using defaults if not passed.
+    If `time_axis` is None, `bin_size` will be considered, overriding `step_style` if it is passed. `start` and `stop` will be generated using defaults if not passed.
 
     .. jupyter-execute::
 
         x = np.array([1,2,3,5,8,12,20])
         y = np.ones(len(x))
-        xb,yb = pyleo.utils.tsutils.bin(x,y,bin_size=2)
-        xb
+        res = pyleo.utils.tsutils.bin(x,y,bin_size=2)
+        res['bins']
     
-    If both `time_axis` and `step` are None but `step_style` is specified, the step will be generated using the prescribed `step_style`.
+    If both `time_axis` and `bin_size` are None but `step_style` is specified, the step will be generated using the prescribed `step_style`.
 
     .. jupyter-execute::
 
         x = np.array([1,2,3,5,8,12,20])
         y = np.ones(len(x))
-        xb,yb = pyleo.utils.tsutils.bin(x,y,step_style='max')
-        xb
+        res = pyleo.utils.tsutils.bin(x,y,step_style='max')
+        res['bins']
 
-    If none of these are specified, the mean spacing will be used.
+    If none of these are specified, the maximum spacing will be used, since `no_nans` defaults to True (with `no_nans=False`, the mean spacing is used instead).
 
     .. jupyter-execute::
 
         x = np.array([1,2,3,5,8,12,20])
         y = np.ones(len(x))
-        xb,yb = pyleo.utils.tsutils.bin(x,y)
-        xb
+        res = pyleo.utils.tsutils.bin(x,y)
+        res['bins']
 
     """
 
@@ -677,6 +677,7 @@ def bin(x, y, bin_size=None, start=None, stop=None, step_style=None, evenly_spac
     elif time_axis is not None:
         if start is not None or stop is not None or bin_size is not None or step_style is not None:
             warnings.warn('The time axis has been passed with other time axis relevant arguments {start,stop,bin_size,step_style}. Time_axis takes priority and will be used.',stacklevel=2)
+        time_axis = np.asarray(time_axis, dtype=float)
         bin_edges = np.zeros(len(time_axis)+1)
         bin_edges[0] = time_axis[0]
         bin_edges[-1] = time_axis[-1]
