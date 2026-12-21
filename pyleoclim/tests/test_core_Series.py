@@ -129,6 +129,75 @@ class TestSeriesIO:
         # clean up file
         os.unlink(filename)
 
+    @pytest.mark.parametrize(
+        "op",
+        [
+            lambda s: s.standardize(keep_log=True),
+            lambda s: s.center(keep_log=True),
+            lambda s: s.detrend(keep_log=True),
+            lambda s: s.interp(keep_log=True).filter(cutoff_freq=0.1, keep_log=True),
+            lambda s: s.detrend(keep_log=True).interp(keep_log=True).standardize(keep_log=True),
+        ],
+        ids=["standardize", "center", "detrend", "interp-filter", "chain"],
+    )
+    def test_csv_roundtrip_log(self, op, tmp_path):
+        """Logs holding numpy values survive the CSV round trip (#738)"""
+        ts1 = op(pyleo.utils.load_dataset("SOI"))
+        path = str(tmp_path / "ts.csv")
+        ts1.to_csv(path=path)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            ts2 = pyleo.Series.from_csv(path)
+        assert not [x for x in w if "processing log" in str(x.message)]
+        assert ts2.log == ts1.log
+        assert all(ts1.equals(ts2))
+
+    def test_detrend_log_has_no_trend(self):
+        ts = pyleo.utils.load_dataset("SOI").detrend(keep_log=True)
+        assert "previous_trend" not in ts.log[-1]
+
+    @staticmethod
+    def _set_log_cell(path, text):
+        import csv
+        with open(path, newline="") as f:
+            rows = list(csv.reader(f))
+        for r in rows:
+            if r and r[0] == "log":
+                r[1] = text
+        with open(path, "w", newline="") as f:
+            csv.writer(f).writerows(rows)
+
+    def test_csv_log_not_executed(self, tmp_path):
+        """A crafted log cell is never run; the series loads without it (#738)"""
+        ts1 = pyleo.utils.load_dataset("SOI").standardize(keep_log=True)
+        path = str(tmp_path / "ts.csv")
+        ts1.to_csv(path=path)
+        marker = tmp_path / "pwned.txt"
+        self._set_log_cell(path, f"(open({str(marker)!r}, 'w').write('x'),)[1:]")
+        with pytest.warns(UserWarning, match="processing log"):
+            ts2 = pyleo.Series.from_csv(path)
+        assert not marker.exists()
+        assert np.allclose(ts2.value, ts1.value)
+
+    @pytest.mark.parametrize(
+        "cell, expected",
+        [
+            # logs as written by pyleoclim <= 1.3.1 under numpy 2
+            ("({0: 'standardize', 'args': 1, 'previous_mean': np.float64(-0.04), "
+             "'previous_std': np.float64(1.1)},)",
+             ({0: 'standardize', 'args': 1, 'previous_mean': -0.04, 'previous_std': 1.1},)),
+            ("({0: 'center', 'args': None, 'previous_mean': nan},)",
+             ({0: 'center', 'args': None, 'previous_mean': np.nan},)),
+        ],
+    )
+    def test_csv_legacy_log(self, cell, expected, tmp_path):
+        ts1 = pyleo.utils.load_dataset("SOI").standardize(keep_log=True)
+        path = str(tmp_path / "ts.csv")
+        ts1.to_csv(path=path)
+        self._set_log_cell(path, cell)
+        ts2 = pyleo.Series.from_csv(path)
+        assert repr(ts2.log) == repr(expected)  # repr: nan != nan
+
     @pytest.mark.parametrize("ds_name", ["SOI", "LR04"])
     def test_json_roundtrip(self, ds_name, tmp_path):
         ts1 = pyleo.utils.load_dataset(ds_name)
