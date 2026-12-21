@@ -18,3 +18,18 @@ Passing CI is not enough. The [PyleoTutorials](https://github.com/LinkedEarth/Py
    from the Pyleoclim PR description.
 4. Don't run the tutorial notebooks yourself; the user runs them locally (and CI runs them with nbmake).
 5. Tell the user which notebooks are affected, or that none are.
+
+## Docstrings must match the code
+
+**Whenever you change a function's or method's behavior, update its docstring in the same change.**
+The docstrings are the API reference on Read the Docs, and their `.. jupyter-execute::` examples run
+when the docs are built.
+
+1. Check every section against the code: Parameters (names, types, defaults, options), Returns (what
+   is actually returned, including log entries), Raises and warnings, See also, and Notes.
+2. Keep the examples runnable and self-contained, with their imports, and make sure they still show
+   what the text says they show.
+3. When you edit a function, read its whole docstring. Fix mismatches you find even if your change didn't
+   cause them, such as parameters that no longer exist, `DESCRIPTION` placeholders or wrong defaults,
+   and mention them in the commit or PR.
+4. A function that you add needs a full numpydoc docstring with an example.

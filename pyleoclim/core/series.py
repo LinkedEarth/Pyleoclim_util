@@ -605,10 +605,15 @@ class Series:
         Parameters
         ----------
         metadata_header : boolean, optional
-            DESCRIPTION. The default is True.
+            If True (default), write the Series metadata (including the processing
+            log) as a header above the data, delimited by '###' lines, so that
+            Series.from_csv() can restore them. numpy values in the log are written
+            as plain Python numbers and arrays as lists.
 
         path : str, optional
-            system path to save the file. Default is '.'
+            path of the file to write. Default: the series label with spaces replaced
+            by underscores, plus '.csv' ('series.csv' if there is no label), in the
+            current directory.
 
         Returns
         -------
@@ -658,14 +663,16 @@ class Series:
     def from_csv(cls, path):
         '''
         Read in Series object from CSV file. Expects a metadata header
-        dealineated by '###' lines, as written by the Series.to_csv() method.
+        delineated by '###' lines, as written by the Series.to_csv() method.
+
+        The processing log in the header is parsed as a Python literal and never
+        executed. If it holds anything else (e.g. a log edited by hand), a warning
+        is issued and the series is loaded without its log.
 
         Parameters
         ----------
-        filename : str
-            name of the file, e.g. 'myrecord.csv'
         path : str
-            directory of the file. Default: current directory, '.'
+            path to the file, e.g. 'myrecord.csv'
 
         Returns
         -------
@@ -3513,7 +3520,8 @@ class Series:
         Returns
         -------
         new : Series
-            Detrended Series object in "value", with new field "trend" added
+            Series object with detrended values. To get the trend itself, use
+            pyleoclim.utils.tsutils.detrend, which returns it.
 
         See also
         --------
