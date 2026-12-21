@@ -38,6 +38,7 @@ import matplotlib.colors as mcolors
 import matplotlib.colorbar as mcb
 import random
 import csv
+import ast
 
 #from matplotlib import gridspec
 from tqdm import tqdm
@@ -58,6 +59,77 @@ def dict2namedtuple(d):
     '''
     tupletype = namedtuple('tupletype', sorted(d))
     return tupletype(**d)
+
+def _log_to_literal(obj):
+    '''Convert a Series log into built-in Python types, so that its repr() is a
+    plain literal that Series.from_csv() can read back without evaluating code.
+
+    numpy scalars become Python numbers and arrays become lists. Objects with no
+    literal form (e.g. DataFrames) are stored as their string representation.
+    '''
+    if isinstance(obj, dict):
+        return {_log_to_literal(k): _log_to_literal(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(_log_to_literal(v) for v in obj)
+    if isinstance(obj, np.ndarray):
+        return _log_to_literal(obj.tolist())
+    if isinstance(obj, np.generic):
+        return obj.item()
+    if obj is None or isinstance(obj, (bool, int, float, complex, str)):
+        return obj
+    return str(obj)
+
+# numpy scalar constructors accepted in logs written by older versions of
+# Series.to_csv(), whose repr of numpy values reads e.g. "np.float64(0.5)"
+_NUMPY_LOG_SCALARS = {
+    'float16', 'float32', 'float64', 'longdouble',
+    'int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64',
+    'bool_', 'complex64', 'complex128', 'str_',
+}
+
+def _parse_log(text):
+    '''Safely parse the log cell of a CSV written by Series.to_csv().
+
+    Accepts Python literals, the names nan and inf, and calls to numpy scalar
+    constructors with a literal argument (e.g. np.float64(0.5)). Anything else
+    raises ValueError; nothing in the text is ever executed.
+    '''
+    def convert(node):
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.Tuple):
+            return tuple(convert(e) for e in node.elts)
+        if isinstance(node, ast.List):
+            return [convert(e) for e in node.elts]
+        if isinstance(node, ast.Set):
+            return {convert(e) for e in node.elts}
+        if isinstance(node, ast.Dict):
+            if any(k is None for k in node.keys):
+                raise ValueError('dict unpacking is not allowed in a log')
+            return {convert(k): convert(v) for k, v in zip(node.keys, node.values)}
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            operand = convert(node.operand)
+            if isinstance(operand, (int, float, complex)) and not isinstance(operand, bool):
+                return +operand if isinstance(node.op, ast.UAdd) else -operand
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
+            # complex numbers, e.g. (1+2j)
+            left, right = convert(node.left), convert(node.right)
+            if isinstance(left, (int, float)) and isinstance(right, complex):
+                return left + right if isinstance(node.op, ast.Add) else left - right
+        if isinstance(node, ast.Name) and node.id in ('nan', 'inf'):
+            return float(node.id)
+        if (isinstance(node, ast.Call) and not node.keywords and len(node.args) == 1
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in ('np', 'numpy')
+                and node.func.attr in _NUMPY_LOG_SCALARS):
+            return getattr(np, node.func.attr)(convert(node.args[0])).item()
+        raise ValueError(f'unsupported expression in log ({type(node).__name__})')
+
+    try:
+        return convert(ast.parse(text.strip(), mode='eval').body)
+    except (SyntaxError, RecursionError, MemoryError) as e:
+        raise ValueError(f'log is not a valid literal: {type(e).__name__}') from None
 
 def _conform_pair(ts1, ts2, common_time_kwargs, caller, force=False):
     '''Put two series on a common time axis, if their axes differ (see #697).
@@ -533,10 +605,15 @@ class Series:
         Parameters
         ----------
         metadata_header : boolean, optional
-            DESCRIPTION. The default is True.
+            If True (default), write the Series metadata (including the processing
+            log) as a header above the data, delimited by '###' lines, so that
+            Series.from_csv() can restore them. numpy values in the log are written
+            as plain Python numbers and arrays as lists.
 
         path : str, optional
-            system path to save the file. Default is '.'
+            path of the file to write. Default: the series label with spaces replaced
+            by underscores, plus '.csv' ('series.csv' if there is no label), in the
+            current directory.
 
         Returns
         -------
@@ -568,7 +645,11 @@ class Series:
                 hd_writer = csv.writer(file)
                 hd_writer.writerow(["###", "Series metadata"])
                 hd_writer.writerow(["written by", "Pyleoclim " + version('Pyleoclim')])
-                hd_writer.writerows(self.metadata.items())
+                metadata = self.metadata
+                if metadata.get('log') is not None:
+                    # write the log as a plain literal (no numpy reprs) for from_csv()
+                    metadata['log'] = _log_to_literal(metadata['log'])
+                hd_writer.writerows(metadata.items())
                 hd_writer.writerow(["###", "end metadata"])
                 #file.close()
             # export Series object to CSV
@@ -582,14 +663,16 @@ class Series:
     def from_csv(cls, path):
         '''
         Read in Series object from CSV file. Expects a metadata header
-        dealineated by '###' lines, as written by the Series.to_csv() method.
+        delineated by '###' lines, as written by the Series.to_csv() method.
+
+        The processing log in the header is parsed as a Python literal and never
+        executed. If it holds anything else (e.g. a log edited by hand), a warning
+        is issued and the series is loaded without its log.
 
         Parameters
         ----------
-        filename : str
-            name of the file, e.g. 'myrecord.csv'
         path : str
-            directory of the file. Default: current directory, '.'
+            path to the file, e.g. 'myrecord.csv'
 
         Returns
         -------
@@ -631,9 +714,17 @@ class Series:
         empty = [key for key in metadata.keys() if metadata[key] == '']
         for key in empty:
             metadata.pop(key)
-        # make sure log is a tuple
+        # make sure log is a tuple. It is parsed as a literal, never evaluated:
+        # the file may come from someone else (see #738)
         if 'log' in metadata.keys():
-            metadata['log'] = eval(metadata['log']) # convert string to tuple
+            try:
+                metadata['log'] = _parse_log(metadata['log'])
+                if not isinstance(metadata['log'], tuple):
+                    raise ValueError('log is not a tuple')
+            except ValueError as e:
+                warnings.warn(f'Could not read the processing log in {path} ({e}); '
+                              'loading the series without it.', UserWarning, stacklevel=2)
+                metadata.pop('log')
 
         # read in data
         df = pd.read_csv(path, header=header)
@@ -3416,7 +3507,9 @@ class Series:
                 * "emd" (default): Empirical mode decomposition. The last mode is assumed to be the trend and removed from the series
 
         keep_log : boolean
-            if True, adds the removed trend and method parameters to the series log.
+            if True, adds the method and its parameters to the series log.
+            The removed trend is not logged; it can be recovered as
+            ``self.value - new.value`` (offset by the mean if preserve_mean=True).
 
         preserve_mean : boolean
             if True, ensures that the mean of the series is preserved despite the detrending
@@ -3427,7 +3520,8 @@ class Series:
         Returns
         -------
         new : Series
-            Detrended Series object in "value", with new field "trend" added
+            Series object with detrended values. To get the trend itself, use
+            pyleoclim.utils.tsutils.detrend, which returns it.
 
         See also
         --------
@@ -3446,7 +3540,7 @@ class Series:
 
         '''
         new = self.copy()
-        v_mod, trend = tsutils.detrend(self.value, x=self.time, method=method,
+        v_mod, _ = tsutils.detrend(self.value, x=self.time, method=method,
                                        preserve_mean=preserve_mean, **kwargs)
         new.value = v_mod
         #new.label = self.label +' (' + method +' detrended)'
@@ -3454,7 +3548,7 @@ class Series:
         if keep_log == True:
             if new.log is None:
                 new.log=()
-            new.log += ({len(new.log): 'detrend','method': method, 'args': kwargs, 'previous_trend': trend},)
+            new.log += ({len(new.log): 'detrend','method': method, 'args': kwargs},)
         return new
 
     def spectral(self, method='lomb_scargle', freq=None, freq_kwargs=None, settings=None, label=None, scalogram=None, verbose=False):
