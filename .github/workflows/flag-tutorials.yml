@@ -1,0 +1,61 @@
+name: Flag affected tutorials
+
+# When a PR is merged into master, list the PyleoTutorials notebooks that use the
+# code it changed and open an issue in PyleoTutorials. Takes seconds: the
+# notebooks are searched, not run, and the PR's code is only parsed, never run.
+#
+# Needs a repository secret TUTORIALS_TOKEN: a fine-grained personal access token
+# with "Issues: Read and write" on LinkedEarth/PyleoTutorials. Without it, the
+# report is only shown in the job summary.
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  flag:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Pyleoclim (master)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check out PyleoTutorials
+        uses: actions/checkout@v4
+        with:
+          repository: LinkedEarth/PyleoTutorials
+          path: tutorials
+
+      - name: Search tutorials for changed code
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          git fetch --no-tags origin "pull/${PR_NUMBER}/head"
+          OLD=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          python3 .github/scripts/flag_tutorials.py --old "$OLD" --new "$HEAD_SHA" \
+            --notebooks tutorials/notebooks --pr "$PR_URL" --out report.md
+          if [ -f report.md ]; then cat report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Open issue in PyleoTutorials
+        if: hashFiles('report.md') != ''
+        env:
+          GH_TOKEN: ${{ secrets.TUTORIALS_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::TUTORIALS_TOKEN is not set; no issue opened (see the job summary)."
+            exit 0
+          fi
+          gh issue create --repo LinkedEarth/PyleoTutorials \
+            --title "Check tutorials after Pyleoclim_util#${PR_NUMBER}: ${PR_TITLE}" \
+            --body-file report.md
