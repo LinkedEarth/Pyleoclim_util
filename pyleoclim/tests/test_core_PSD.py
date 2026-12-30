@@ -29,6 +29,33 @@ class TestUiPsdPlot:
         fig, ax = psd.plot()
         pyleo.closefig(fig)
 
+    def test_plot_t1_beta_in_frequency_and_legend_false(self, gen_ts):
+        """Test PSD.plot() aligns beta slope when in_period=False and respects legend=False"""
+        ts = gen_ts(nt=256, alpha=1.0)
+        ts.label = None
+        psd_beta = ts.spectral(method="mtm").beta_est()
+
+        fig, ax = psd_beta.plot(
+            in_period=False,
+            plot_beta=True,
+            legend=False,
+            beta_kwargs={"c": "tab:red", "label": "slope"},
+        )
+        assert len(ax.lines) == 2
+        assert ax.get_legend() is None
+        assert ax.lines[1].get_color() == "tab:red"
+        psd_x = ax.lines[0].get_xdata()
+        beta_x = ax.lines[1].get_xdata()
+        assert beta_x.min() >= psd_x.min()
+        assert beta_x.max() <= psd_x.max()
+        pyleo.closefig(fig)
+
+        fig_lbl, ax_lbl = psd_beta.plot(plot_beta=True, legend=True)
+        lbl_text = ax_lbl.get_legend().get_texts()[0].get_text()
+        assert "None" not in lbl_text
+        assert r"\hat \beta" in lbl_text
+        pyleo.closefig(fig_lbl)
+
 
 class TestUiPsdSignifTest:
     """Tests for PSD.signif_test()"""

@@ -654,7 +654,8 @@ class PSD:
 
         if label is None:
             if plot_beta and self.beta_est_res is not None:
-                label = fr'{self.label} ($\hat \beta=${self.beta_est_res["beta"]:.2f}$\pm${self.beta_est_res["std_err"]:.2f})'
+                beta_str = fr'$\hat \beta=${self.beta_est_res["beta"]:.2f}$\pm${self.beta_est_res["std_err"]:.2f}'
+                label = f'{self.label} ({beta_str})' if self.label else beta_str
             else:
                 label = self.label
 
@@ -811,13 +812,18 @@ class PSD:
                 'linewidth': 1,
                 'zorder': 99,
             }
+            if 'c' in beta_kwargs:
+                plot_beta_kwargs.pop('color', None)
             plot_beta_kwargs.update(beta_kwargs)
-            beta_x_axis = 1/self.beta_est_res['f_binned']
+            beta_x_axis = (
+                1 / self.beta_est_res['f_binned']
+                if in_period
+                else self.beta_est_res['f_binned']
+            )
             beta_y_axis = self.beta_est_res['Y_reg']
             if transpose:
                 beta_x_axis, beta_y_axis = beta_y_axis, beta_x_axis
             # ax.plot(beta_x_axis, beta_y_axis , **plot_beta_kwargs)
-            legend = True
             ax = plotting.plot_xy(
                 beta_x_axis, beta_y_axis,
                 # figsize=figsize,
@@ -1036,7 +1042,8 @@ class MultiplePSD:
 
     def plot(self, figsize=[10, 4], in_loglog=True, in_period=True, xlabel=None, ylabel='PSD', title=None,
              xlim=None, ylim=None, savefig_settings=None, ax=None, xticks=None, yticks=None, legend=True,
-             colors=None, cmap=None, norm=None, plot_kwargs=None, lgd_kwargs=None):
+             colors=None, cmap=None, norm=None, plot_kwargs=None, lgd_kwargs=None,
+             plot_beta=True, beta_kwargs=None):
         '''Plot multiple PSDs on the same plot
 
         Parameters
@@ -1121,6 +1128,17 @@ class MultiplePSD:
         
             Parameters for legend. The default is None.
 
+        plot_beta : bool; {True, False}, optional
+
+            If True and ``beta_est_res`` is not None on a constituent PSD, then the
+            scaling slope line will be plotted. The default is True.
+
+        beta_kwargs : dict, optional
+
+            The visualization keyword arguments for the scaling slope lines. When no
+            color is specified in ``beta_kwargs``, each slope line defaults to the
+            color of its corresponding PSD curve. The default is None.
+
         Returns
         -------
         fig : matplotlib.pyplot.figure
@@ -1143,10 +1161,20 @@ class MultiplePSD:
             psds = ms.spectral(method='mtm', mute_pbar=True)
             fig, ax = psds.plot()
 
+        If scaling exponents have been estimated via :meth:`MultiplePSD.beta_est`, the
+        fitted slopes are overlaid by default and can be toggled with ``plot_beta`` or
+        styled via ``beta_kwargs``:
+
+        .. jupyter-execute::
+
+            psds_beta = psds.beta_est()
+            fig, ax = psds_beta.plot(plot_beta=True, beta_kwargs={'linewidth': 1.5})
+
         '''
         savefig_settings = {} if savefig_settings is None else savefig_settings.copy()
         plot_kwargs = {} if plot_kwargs is None else plot_kwargs.copy()
         lgd_kwargs = {} if lgd_kwargs is None else lgd_kwargs.copy()
+        beta_kwargs = {} if beta_kwargs is None else beta_kwargs.copy()
 
         if ax is None:
             fig, ax = plt.subplots(figsize=figsize)
@@ -1162,7 +1190,7 @@ class MultiplePSD:
             # get color for each psd curve
             use_clr = False
 
-            if 'color' not in tmp_plot_kwargs and 'c' not in 'tmp_plot_kwargs':
+            if 'color' not in tmp_plot_kwargs and 'c' not in tmp_plot_kwargs:
                 use_clr = True
 
             if 'color' in tmp_plot_kwargs and tmp_plot_kwargs['color'] is None:
@@ -1196,12 +1224,20 @@ class MultiplePSD:
                 else:
                     raise TypeError('"colors" should be a list of, or one, Python supported color code (a string of hex code or a tuple of rgba values)')
 
+                tmp_plot_kwargs.pop('c', None)
                 tmp_plot_kwargs.update({'color': clr})
+
+            tmp_beta_kwargs = beta_kwargs.copy()
+            if 'color' not in tmp_beta_kwargs and 'c' not in tmp_beta_kwargs:
+                curve_clr = tmp_plot_kwargs.get('color', tmp_plot_kwargs.get('c'))
+                if curve_clr is not None:
+                    tmp_beta_kwargs['color'] = curve_clr
 
             ax = psd.plot(
                 figsize=figsize, in_loglog=in_loglog, in_period=in_period, xlabel=xlabel, ylabel=ylabel,
                 title=title, xlim=xlim, ylim=ylim, savefig_settings=savefig_settings, ax=ax,
                 xticks=xticks, yticks=yticks, legend=legend, plot_kwargs=tmp_plot_kwargs, lgd_kwargs=lgd_kwargs,
+                plot_beta=plot_beta, beta_kwargs=tmp_beta_kwargs,
             )
 
         if title is not None:
@@ -1447,7 +1483,7 @@ class MultiplePSD:
                 self.psd_list[idx].plot(
                     in_loglog=in_loglog, in_period=in_period, xlabel=xlabel, ylabel=ylabel,
                     xlim=xlim, ylim=ylim, xticks=xticks, yticks=yticks, ax=ax, color='gray', alpha=members_alpha,
-                    zorder=99, linewidth=members_lw, label='_ignore'
+                    zorder=99, linewidth=members_lw, label='_ignore', plot_beta=False
                 )
             ax.plot(np.nan, np.nan, color='gray', label=f'example members (n={members_plot_num})')
 
@@ -1490,7 +1526,8 @@ class MultiplePSD:
     
     def plot_traces(self, figsize=[10, 4], in_loglog=True, in_period=True, xlabel=None, ylabel='PSD', title=None, num_traces=10, seed=None,
              xticks=None, yticks=None, xlim=None, ylim=None, linestyle='-', savefig_settings=None, ax=None, legend=True,
-             color=sns.xkcd_rgb['pale red'], lw=0.5, alpha=0.3, lgd_kwargs=None):
+             color=sns.xkcd_rgb['pale red'], lw=0.5, alpha=0.3, lgd_kwargs=None,
+             plot_beta=False, beta_kwargs=None):
         '''Plot MultiplePSD as a subset of traces.
 
         Parameters
@@ -1579,6 +1616,15 @@ class MultiplePSD:
 
             Set the seed for the random number generator. Useful for reproducibility. The default is None.
 
+        plot_beta : bool; {True, False}, optional
+
+            If True and ``beta_est_res`` is not None on the plotted traces, then their
+            scaling slope lines will be plotted. The default is False.
+
+        beta_kwargs : dict, optional
+
+            The visualization keyword arguments for the scaling slope lines. The default is None.
+
         Returns
         -------
         fig : matplotlib.figure
@@ -1645,9 +1691,16 @@ class MultiplePSD:
             npsd = np.size(self.psd_list)
             random_draw_idx = np.random.choice(npsd, num_traces, replace=False)
 
+            tmp_beta_kwargs = {} if beta_kwargs is None else beta_kwargs.copy()
+            if 'color' not in tmp_beta_kwargs and 'c' not in tmp_beta_kwargs:
+                tmp_beta_kwargs['color'] = color
+
             for idx in random_draw_idx:
-                self.psd_list[idx].plot(in_loglog=in_loglog, in_period=in_period, xlabel=xlabel, ylabel=ylabel, zorder=99, linewidth=lw,
-                    xlim=xlim, ylim=ylim, xticks=xticks, yticks=yticks, ax=ax, color=color, alpha=alpha,linestyle=linestyle, label='_ignore')
+                self.psd_list[idx].plot(
+                    in_loglog=in_loglog, in_period=in_period, xlabel=xlabel, ylabel=ylabel, zorder=99, linewidth=lw,
+                    xlim=xlim, ylim=ylim, xticks=xticks, yticks=yticks, ax=ax, color=color, alpha=alpha,
+                    linestyle=linestyle, label='_ignore', plot_beta=plot_beta, beta_kwargs=tmp_beta_kwargs,
+                )
             l1, = ax.plot(np.nan, np.nan, color=color, label=f'example members (n={num_traces})',linestyle='-')
 
         if title is not None:
