@@ -68,6 +68,20 @@ def test_uar1_fit(p, evenly_spaced, tol = 0.45):
     assert np.abs(theta_hat_bar[0]-tau) < tol
     assert np.abs(theta_hat_bar[1]-sigma_2) < tol
     
+@pytest.mark.parametrize('mean', [4, -35])
+def test_tau_nonzero_mean(mean, tau=5, n=500):
+    '''
+    The persistence estimates should not depend on the mean of the series
+
+    '''
+    np.random.seed(108)
+    t = tsmodel.random_time_axis(n=n, param=[1])
+    y = tsmodel.uar1_sim(t=t, tau=tau, sigma_2=1)
+
+    assert np.abs(tsmodel.tau_estimation(y + mean, t) - tau) < 2
+    assert np.allclose(tsmodel.tau_estimation(y + mean, t), tsmodel.tau_estimation(y, t), rtol=1e-3)
+    assert np.allclose(tsmodel.uar1_fit(y + mean, t), tsmodel.uar1_fit(y, t), rtol=1e-3)
+
 @pytest.mark.parametrize('std',[None,2])
 def test_colored_noise(std, nt=100, eps = 0.1):
     t = np.arange(nt)
