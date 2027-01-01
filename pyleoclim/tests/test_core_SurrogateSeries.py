@@ -63,6 +63,17 @@ class TestSurrogateSeriesFromSeries:
         assert not np.allclose(values[0], values[2])
 
 
+    @pytest.mark.parametrize("method", ["ar1sim", "uar1"])
+    def test_from_series_uneven_nonzero_mean(self, method, number=20, seed=42):
+        """AR(1) surrogates of an unevenly-spaced series whose mean is far from 0
+        should have the standard deviation of the original"""
+        ts = pyleo.utils.load_dataset("LR04")
+        surr = pyleo.SurrogateSeries(method=method, number=number, seed=seed)
+        surr.from_series(ts)
+        std = np.mean([s.value.std() for s in surr.series_list])
+        assert std == pytest.approx(ts.value.std(), rel=0.2)
+
+
 class TestSurrogateSeriesFromParam:
     """Tests for SurrogateSeries.from_param() method"""
 
@@ -110,7 +121,7 @@ class TestSurrogateSeriesFromParam:
         """
 
         ar1 = pyleo.SurrogateSeries(method=method, number=nsim, seed=seed)
-        ar1.from_param(param=param)
+        ar1.from_param(param=param, length=200)
         tau = np.empty((nsim))
         sigma_2 = np.empty_like(tau)
         for i, ts in enumerate(ar1.series_list):

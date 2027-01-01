@@ -250,6 +250,7 @@ def tau_estimation(y, t):
 
     Esimtates the temporal decay scale of an (un)evenly spaced time series. 
     Uses `scipy.optimize.minimize_scalar <https://docs.scipy.org/doc/scipy/reference/optimize.minimize_scalar-bounded.html>`_.
+    The mean of the series is removed prior to the fit.
 
     Parameters
     ----------
@@ -270,6 +271,8 @@ def tau_estimation(y, t):
         Comput. Geosci. 28, 69–72 (2002).
 
     '''
+    y = np.asarray(y, dtype=float)
+    y = y - np.mean(y)  # the AR(1) model below has zero mean
     dt = np.diff(t)
 
     def ar1_fun(a):
@@ -654,6 +657,8 @@ def n_ll_unevenly_spaced_ar1(theta, y, t):
 def uar1_fit(y, t):
     ''' Maximum Likelihood Estimation of parameters tau and sigma_2
 
+    The mean of the series is removed prior to the fit.
+
     Parameters
     ----------
     y : An array of the values of the time series
@@ -666,7 +671,8 @@ def uar1_fit(y, t):
     theta_hat : An array containing the estimated parameters tau_hat and sigma_2_hat, first entry is tau_hat, second entry is sigma_2_hat
 
     '''
-    
+    y = np.asarray(y, dtype=float)
+    y = y - np.mean(y)  # the likelihood is that of a zero-mean AR(1) process
     # obtain initial value for tau
     tau_initial_value = tau_estimation(y= y, t = t)
     # obtain initial value for sifma_2_0
