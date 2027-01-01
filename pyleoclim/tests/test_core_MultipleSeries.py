@@ -566,23 +566,88 @@ class TestToCSV:
 
 
 class TestRemove:
-    def test_remove(self):
+    @staticmethod
+    def _make_ms():
         ts1 = pyleo.Series(
             time=np.array([1, 2, 4]),
             value=np.array([7, 4, 9]),
             time_unit="years CE",
             label="foo",
+            verbose=False,
         )
         ts2 = pyleo.Series(
             time=np.array([1, 3, 4]),
             value=np.array([7, 8, 1]),
             time_unit="years CE",
             label="bar",
+            verbose=False,
         )
-        ms = pyleo.MultipleSeries([ts1, ts2])
+        ts3 = pyleo.Series(
+            time=np.array([1, 3, 4]),
+            value=np.array([5, 6, 2]),
+            time_unit="years CE",
+            label="baz",
+            verbose=False,
+        )
+        return pyleo.MultipleSeries([ts1, ts2, ts3]), (ts1, ts2, ts3)
+
+    def test_remove(self):
+        ms, (ts1, _, ts3) = self._make_ms()
         ms.remove("bar")
+        assert len(ms.series_list) == 2
+        assert ms.series_list[0].equals(ts1) == (True, True)
+        assert ms.series_list[1].equals(ts3) == (True, True)
+
+    def test_remove_label_list(self):
+        ms, (ts1, _, _) = self._make_ms()
+        ms.remove(["bar", "baz"])
         assert len(ms.series_list) == 1
         assert ms.series_list[0].equals(ts1) == (True, True)
+
+    @pytest.mark.parametrize("index, expected_kept", [(0, (1, 2)), (-1, (0, 1))])
+    def test_remove_single_index(self, index, expected_kept):
+        ms, series = self._make_ms()
+        ms.remove(index)
+        assert len(ms.series_list) == len(expected_kept)
+        for pos, orig_idx in enumerate(expected_kept):
+            assert ms.series_list[pos].equals(series[orig_idx]) == (True, True)
+
+    @pytest.mark.parametrize(
+        "indices",
+        [
+            [0, 2],
+            (0, -1),
+            np.array([0, 2]),
+        ],
+    )
+    def test_remove_index_sequence(self, indices):
+        ms, (_, ts2, _) = self._make_ms()
+        ms.remove(indices)
+        assert len(ms.series_list) == 1
+        assert ms.series_list[0].equals(ts2) == (True, True)
+
+    def test_remove_empty_sequence(self):
+        ms, _ = self._make_ms()
+        ms.remove([])
+        assert len(ms.series_list) == 3
+
+    def test_remove_missing_label_does_not_mutate(self):
+        ms, _ = self._make_ms()
+        with pytest.raises(ValueError, match="not found"):
+            ms.remove(["bar", "missing"])
+        assert len(ms.series_list) == 3
+
+    def test_remove_out_of_range_index_does_not_mutate(self):
+        ms, _ = self._make_ms()
+        with pytest.raises(IndexError, match="out of range"):
+            ms.remove([0, 5])
+        assert len(ms.series_list) == 3
+
+    def test_remove_bool_raises(self):
+        ms, _ = self._make_ms()
+        with pytest.raises(TypeError, match="boolean"):
+            ms.remove([True])
+        assert len(ms.series_list) == 3
 
 
 class TestToPandas:
@@ -716,8 +781,14 @@ class TestOverloads:
             time_unit="years CE",
             label="bar",
         )
-        ms = pyleo.MultipleSeries([ts1, ts2])
-        ms - "bar"
+        ts3 = pyleo.Series(
+            time=np.array([1, 3, 4]),
+            value=np.array([5, 6, 2]),
+            time_unit="years CE",
+            label="baz",
+        )
+        ms = pyleo.MultipleSeries([ts1, ts2, ts3])
+        ms - ["bar", "baz"]
         assert len(ms.series_list) == 1
         assert ms.series_list[0].equals(ts1) == (True, True)
 
