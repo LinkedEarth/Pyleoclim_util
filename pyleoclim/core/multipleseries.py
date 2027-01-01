@@ -29,6 +29,7 @@ from concurrent.futures import ProcessPoolExecutor #parallel processing library
 import warnings
 import html
 import collections
+from collections.abc import Iterable
 import numpy as np
 from copy import deepcopy
 
@@ -180,25 +181,80 @@ class MultipleSeries:
     
     def remove(self, label):
         """
-        Remove Series based on given label.
+        Remove one or more Series based on given label(s) or index(es).
 
-        Modifies the MultipleSeries, does not return anything.
+        Modifies the MultipleSeries in-place, does not return anything.
+
+        Parameters
+        ----------
+        label : str, int, or sequence of str or int
+            Label(s) or positional index(es) of the Series to remove.
+            Supports single labels/indices as well as lists, tuples, or
+            NumPy arrays of labels or indices.
+
+        Examples
+        --------
+
+        .. jupyter-execute::
+
+            ts1 = pyleo.Series(time=np.array([1, 2, 4]), value=np.array([7, 4, 9]), time_unit='years CE', label='foo', verbose=False)
+            ts2 = pyleo.Series(time=np.array([1, 3, 4]), value=np.array([7, 8, 1]), time_unit='years CE', label='bar', verbose=False)
+            ts3 = pyleo.Series(time=np.array([1, 3, 4]), value=np.array([5, 6, 2]), time_unit='years CE', label='baz', verbose=False)
+            ms = pyleo.MultipleSeries([ts1, ts2, ts3])
+            ms.remove(['bar', 'baz'])
+            ms
+
         """
-        to_remove = None
-        for series in self.series_list:
-            if series.metadata['label'] == label:
-                to_remove = series
-                break
-        if to_remove is None:
-            labels = [series.metadata['label'] for series in self.series_list]
-            raise ValueError(f"Label {label} not found, expected one of: {labels}")
-        self.series_list.remove(series)
+        if isinstance(label, np.ndarray) and label.ndim == 0:
+            items = [label.item()]
+        elif isinstance(label, Iterable) and not isinstance(label, (str, bytes, bytearray, dict)):
+            items = list(label)
+        else:
+            items = [label]
+
+        if not items:
+            return
+
+        n_series = len(self.series_list)
+        labels = [series.metadata['label'] for series in self.series_list]
+        indices_to_remove = set()
+
+        for item in items:
+            if isinstance(item, (bool, np.bool_)):
+                raise TypeError("Label or index cannot be a boolean.")
+            if isinstance(item, (int, np.integer)):
+                idx = int(item)
+                if idx < 0:
+                    idx += n_series
+                if not 0 <= idx < n_series:
+                    raise IndexError(
+                        f"Index {item} out of range for MultipleSeries of length {n_series}"
+                    )
+                indices_to_remove.add(idx)
+            else:
+                matched = [
+                    i for i, existing_label in enumerate(labels)
+                    if existing_label == item
+                ]
+                if not matched:
+                    raise ValueError(f"Label {item} not found, expected one of: {labels}")
+                unmarked = [i for i in matched if i not in indices_to_remove]
+                if unmarked:
+                    indices_to_remove.add(unmarked[0])
+
+        for idx in sorted(indices_to_remove, reverse=True):
+            del self.series_list[idx]
     
     def __sub__(self, label):
         """
-        Remove Series based on given label.
+        Remove one or more Series based on given label(s) or index(es).
 
-        Modifies the MultipleSeries, does not return anything.
+        Modifies the MultipleSeries in-place, does not return anything.
+
+        Parameters
+        ----------
+        label : str, int, or sequence of str or int
+            Label(s) or positional index(es) of the Series to remove.
 
         Examples
         --------
